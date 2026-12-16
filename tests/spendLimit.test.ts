@@ -88,7 +88,7 @@ describe("classifying it", () => {
   });
 
   it("the visitor's message says nothing about money, limits or the API", () => {
-    expect(CLOSED_MESSAGE).toBe("The court has adjourned for now. Please come back later.");
+    expect(CLOSED_MESSAGE).toBe("The court has adjourned for now.");
     expect(CLOSED_MESSAGE).not.toMatch(/spend|limit|budget|usage|credit|\$|api|anthropic|claude/i);
   });
 

@@ -130,6 +130,8 @@
 }
 .judgeCard {
   position: relative;
+  /* Room for the 4px offset + 3px focus outline when scrolled into view. */
+  scroll-margin-block: 10px;
   display: flex;
   align-items: center;
   gap: 10px;

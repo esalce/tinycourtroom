@@ -23,6 +23,7 @@ Open http://localhost:3000.
 | `UPSTASH_REDIS_REST_URL` / `UPSTASH_REDIS_REST_TOKEN` | Shared store for the 10-cases-per-hour IP rate limit. Live verdicts in production require a URL and token: if either is missing, the API refuses with a 503 and logs which one. Development and `MOCK_VERDICT=true` fall back to a per-instance memory limit. |
 | `KV_REST_API_URL` / `KV_REST_API_TOKEN` | The same, under the names Vercel's Upstash integration sets. Used only as a complete pair, and only when the `UPSTASH_REDIS_REST_*` pair is not complete. A URL from one pair is never combined with a token from the other. `KV_REST_API_READ_ONLY_TOKEN` is not used. |
 | `TINYCOURT_ALLOW_MEMORY_RATE_LIMIT` | `true` allows the memory limit for live verdicts in a production build on your own machine (see below). Ignored on Vercel. |
+| `TINYCOURT_DAILY_CAP` | The most live cases the whole site may hear per UTC day, as a whole number from 1 to 100000. There is no default: the owner chooses it. Required for live verdicts on Vercel, and in any production build unless the memory opt-in is accepted; without it, or with an invalid value, the API refuses with a 503 and logs why. Every attempt that passes the per-IP limit counts, including ones that fail. With Upstash the count is shared and resets at 00:00 UTC; with the memory limit it is per instance. |
 
 Configuration is checked before the rate limit, so a missing key or limiter never uses up a visitor's 10 cases.
 
@@ -70,7 +71,7 @@ lib/judgeAgents/              one file per judge agent + the shared charter
 
 ## Deploy (Vercel)
 
-Set the environment variables above in the project settings, including Upstash, before any public launch. Also set a monthly spend limit in the Claude Console.
+Set the environment variables above in the project settings, including Upstash, before any public launch. Also set a monthly spend limit in the Claude Console. Set `TINYCOURT_DAILY_CAP` too: the spend limit is the only hard ceiling, and the daily cap spreads that budget across the month so one busy day cannot use it all.
 
 How each kind of run treats the rate limit:
 
@@ -84,6 +85,7 @@ How each kind of run treats the rate limit:
 - **Local production build.** To try `npm start` with live verdicts and no Upstash, put `TINYCOURT_ALLOW_MEMORY_RATE_LIMIT=true` in `.env.local`. The limit then lives in that one process and resets on restart.
 - **The opt-in is ignored on Vercel.** Vercel sets `VERCEL` on every deployment, and the app refuses the memory limit there even if the opt-in is set, so a copied `.env` cannot turn off the shared limit. The log says so.
 - **Preview deployments are production builds** (`NODE_ENV=production`), so they follow the same rule. The recommended setup is to connect the Upstash store to **Production only** and set `MOCK_VERDICT=true` for Preview: previews then serve practice verdicts under a per-instance memory limit, spend nothing, and any live request there fails closed. Avoid scoping the store to Preview as well: previews run code from any branch with a token that can write the production store, share its counters (key prefix `tinycourt`) and its free-tier command quota, and if that quota runs out production fails closed too.
+- **Daily cap.** The cap is a fixed window, so up to twice the cap can run across the UTC midnight boundary. A case refused by the cap gets a 503 with `Retry-After` set to the time left until the counter resets (00:00 UTC with Upstash). If the Claude API reports a spend limit or usage cap, that instance stops sending cases for 15 minutes.
 - **Upstash outages fail closed.** If Upstash errors or does not answer within 5 seconds, the case is refused with a 503 and the log names only the error type. Live traffic never falls back to the memory limit. (The Upstash client on its own lets requests through on a timeout; `lib/rateLimit.ts` turns that into a refusal.)
 - **Practice site.** A deployment with `MOCK_VERDICT=true` needs neither the key nor Upstash. One that serves live verdicts without Upstash returns 503 for every case.
 

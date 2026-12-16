@@ -228,7 +228,7 @@ describe("handleVerdictRequest: configuration is checked before the rate limit",
     for (let i = 0; i < 5; i++) expect((await handleVerdictRequest(post(JSON.stringify(input)), d)).status).toBe(503);
     expect(limit).not.toHaveBeenCalled();
     // Once fixed, the visitor still has their full allowance.
-    env = { ...prodNoUpstash, UPSTASH_REDIS_REST_URL: "u", UPSTASH_REDIS_REST_TOKEN: "t" };
+    env = { ...prodNoUpstash, UPSTASH_REDIS_REST_URL: "u", UPSTASH_REDIS_REST_TOKEN: "t", TINYCOURT_DAILY_CAP: "50" };
     expect((await handleVerdictRequest(post(JSON.stringify(input)), d)).status).toBe(200);
     expect((await handleVerdictRequest(post(JSON.stringify(input)), d)).status).toBe(200);
     expect((await handleVerdictRequest(post(JSON.stringify(input)), d)).status).toBe(429);

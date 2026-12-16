@@ -17,6 +17,8 @@ import { getTheme, loadTheme, saveTheme, type ThemeId } from "@/lib/themes";
 import { play, setSoundTheme } from "@/lib/sound";
 import styles from "./Courtroom.module.css";
 import { outcomeSentence } from "@/lib/outcome";
+import { parseRetryAfter, recoveryLine } from "@/lib/recovery";
+import type { ApiErrorCode } from "@/lib/schema";
 
 const CLIENT_TIMEOUT_MS = 55_000;
 
@@ -28,9 +30,52 @@ const THEMES_STATUS: Record<ThemeId, string> = {
   disco: "Order in the groove!",
 };
 
+/** The error dialog over a clipped stage: inside the viewport, scrolling within itself if it must. */
+export const PINNED_DIALOG: CSSProperties = {
+  position: "fixed",
+  left: 8,
+  right: 8,
+  top: 8,
+  maxHeight: "calc(100dvh - 16px)",
+};
+
+/** A stage rect as a box anchored at its bottom edge that grows upward to fit, from its own height to the stage's top margin. */
+export function growUp(r: Rect, stageH: number, scale: number, margin = 4): CSSProperties {
+  const bottom = r.y + r.h;
+  return {
+    left: r.x * scale,
+    width: r.w * scale,
+    bottom: (stageH - bottom) * scale,
+    minHeight: r.h * scale,
+    maxHeight: (bottom - margin) * scale,
+  };
+}
+
+/** An error response from the verdict API, with what the dialog needs to say when to file again. */
+class ApiFailure extends Error {
+  constructor(
+    message: string,
+    public code: ApiErrorCode | null,
+    public retryAfterSec: number | null,
+  ) {
+    super(message);
+  }
+}
+
+/** The live-region text for an error: the specific reason, then the same recovery line the dialog shows. */
+export function errorAnnouncement(
+  error: string | null | undefined,
+  code: ApiErrorCode | null = null,
+  retryAfterSec: number | null = null,
+): string {
+  return `Court is in recess. ${error ?? "Something went wrong in chambers."} ${recoveryLine(code, retryAfterSec)}`;
+}
+
 export function Courtroom() {
   const [state, dispatch] = useReducer(caseReducer, initialCaseState);
-  const [fit, setFit] = useState<{ orientation: Orientation; scale: number }>({ orientation: "landscape", scale: 0 });
+  // `cramped`: even at its smallest scale the stage is larger than the space for it (zoomed-in
+  // or tiny viewports), so it is clipped and dialogs must not rely on its coordinates.
+  const [fit, setFit] = useState<{ orientation: Orientation; scale: number; cramped?: boolean }>({ orientation: "landscape", scale: 0 });
   const [focusSide, setFocusSide] = useState<"plaintiff" | "defendant" | null>(null);
   const [themeId, setThemeId] = useState<ThemeId>("winter");
   const [screen, setScreen] = useState<Screen | null>("title");
@@ -68,7 +113,9 @@ export function Courtroom() {
       const header = rootRef.current?.querySelector("header")?.offsetHeight ?? 52;
       const w = vw - 16;
       const h = vh - header - 16;
-      setFit(fitStage(Math.max(w, 160), Math.max(h, 160)));
+      const f = fitStage(Math.max(w, 160), Math.max(h, 160));
+      const { W, H } = LAYOUTS[f.orientation];
+      setFit({ ...f, cramped: W * f.scale > w + 0.5 || H * f.scale > h + 0.5 });
     };
     measure();
     const header = rootRef.current?.querySelector("header");
@@ -103,7 +150,13 @@ export function Courtroom() {
     })
       .then(async (res) => {
         const body = (await res.json().catch(() => null)) as { verdict?: unknown } & Partial<ApiErrorBody> | null;
-        if (!res.ok) throw new Error(body?.error?.message ?? "The court could not be reached.");
+        if (!res.ok) {
+          throw new ApiFailure(
+            body?.error?.message ?? "The court could not be reached.",
+            body?.error?.code ?? null,
+            parseRetryAfter(res.headers.get("Retry-After")),
+          );
+        }
         const parsed = VerdictSchema.safeParse(body?.verdict);
         if (!parsed.success) throw new Error("The ruling arrived in an unreadable state.");
         dispatch({ type: "VERDICT_RECEIVED", requestId, verdict: parsed.data });
@@ -115,7 +168,8 @@ export function Courtroom() {
           : err instanceof Error && err.message !== "Failed to fetch"
             ? err.message
             : "The court could not be reached. Check your connection.";
-        dispatch({ type: "REQUEST_FAILED", requestId, message });
+        const failure = err instanceof ApiFailure && !timedOut ? err : null;
+        dispatch({ type: "REQUEST_FAILED", requestId, message, code: failure?.code ?? null, retryAfterSec: failure?.retryAfterSec ?? null });
       })
       .finally(() => clearTimeout(timer));
 
@@ -170,13 +224,21 @@ export function Courtroom() {
         return `${getJudge(judgeId).name} addresses the court: ${v.monologue.join(" ")} ${who} ${v.headline}`;
       }
       case "ERROR":
-        return "The judge fell asleep. Your case is saved. You can retry.";
+        return errorAnnouncement(state.error, state.errorCode, state.retryAfterSec);
       default:
         return "";
     }
   }, [state.phase, state.verdict, state.filed, judgeId]);
 
   const px = (r: Rect): CSSProperties => ({ left: r.x * s, top: r.y * s, width: r.w * s, height: r.h * s });
+  // The error dialog keeps its bottom edge and grows upward to fit its text, up to the
+  // top of the stage, so the reason, recovery line and both buttons stay on screen.
+  // On a small stage the text is compacted, and in landscape the dialog may use the whole stage.
+  const compactError = layout.H * s < 560;
+  const errorRect: Rect =
+    compactError && layout.orientation === "landscape" ? { x: 4, y: 4, w: layout.W - 8, h: layout.H - 8 } : layout.errorDialog;
+  // A clipped stage could hide part of the dialog, so pin it to the viewport instead.
+  const errorDialogStyle: CSSProperties = fit.cramped ? PINNED_DIALOG : growUp(errorRect, layout.H, s);
   // Give the form more room when the stage is small.
   const dialogRect: Rect =
     layout.dialog.w * s < 380 && fit.orientation === "landscape"
@@ -279,14 +341,14 @@ export function Courtroom() {
           )}
 
           {state.phase === "ERROR" && (
-            <section className={`${styles.errorDialog} pixel-box`} style={px(layout.errorDialog)} aria-labelledby="error-heading">
+            <section className={`${styles.errorDialog} pixel-box`} style={errorDialogStyle} data-compact={compactError || fit.cramped || undefined} data-pinned={fit.cramped || undefined} aria-labelledby="error-heading">
               <h2 id="error-heading" ref={errorHeadingRef} tabIndex={-1} className={styles.dialogTitle}>
                 Court is in recess
               </h2>
               <p>
                 {getJudge(judgeId).name} has fallen asleep on the bench.{" "}
-                <span className={styles.errorDetail}>{state.error ?? "Something went wrong in chambers."}</span> Your
-                case has been kept on file.
+                <span className={styles.errorDetail}>{state.error ?? "Something went wrong in chambers."}</span>{" "}
+                {recoveryLine(state.errorCode, state.retryAfterSec)}
               </p>
               <div className={styles.dialogActions}>
                 <button type="button" className="pixel-btn" data-variant="primary" onClick={() => dispatch({ type: "RETRY" })}>

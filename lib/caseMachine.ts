@@ -1,4 +1,4 @@
-import { EMPTY_DRAFT, type CaseInput, type FormDraft, type FormField, type Verdict } from "./schema";
+import { EMPTY_DRAFT, type CaseInput, type FormDraft, type FormField, type Verdict, type ApiErrorCode } from "./schema";
 
 export type Phase = "FILING" | "IN_SESSION" | "DELIBERATING" | "VERDICT" | "ERROR";
 
@@ -15,6 +15,10 @@ export interface CaseState {
   meta: CaseMeta | null;
   verdict: Verdict | null;
   error: string | null;
+  /** The API's error code, when the server sent one, to pick the recovery copy. */
+  errorCode: ApiErrorCode | null;
+  /** The server's Retry-After in seconds, when sent. */
+  retryAfterSec: number | null;
   /** Increments for every API request. Stale responses are ignored. */
   requestId: number;
   /** Increments for every run of the trial animation (including replays). */
@@ -28,7 +32,7 @@ export type CaseAction =
   | { type: "FILL"; draft: FormDraft }
   | { type: "SUBMIT"; input: CaseInput; meta: CaseMeta }
   | { type: "VERDICT_RECEIVED"; requestId: number; verdict: Verdict }
-  | { type: "REQUEST_FAILED"; requestId: number; message: string }
+  | { type: "REQUEST_FAILED"; requestId: number; message: string; code?: ApiErrorCode | null; retryAfterSec?: number | null }
   | { type: "TRIAL_DONE" }
   | { type: "DELIBERATION_DONE" }
   | { type: "RETRY" }
@@ -43,6 +47,8 @@ export const initialCaseState: CaseState = {
   meta: null,
   verdict: null,
   error: null,
+  errorCode: null,
+  retryAfterSec: null,
   requestId: 0,
   runId: 0,
   replay: false,
@@ -66,7 +72,7 @@ export function caseReducer(state: CaseState, action: CaseAction): CaseState {
         filed: action.input,
         meta: action.meta,
         verdict: null,
-        error: null,
+        error: null, errorCode: null, retryAfterSec: null,
         requestId: state.requestId + 1,
         runId: state.runId + 1,
         replay: false,
@@ -75,12 +81,12 @@ export function caseReducer(state: CaseState, action: CaseAction): CaseState {
     case "VERDICT_RECEIVED":
       if (action.requestId !== state.requestId) return state;
       if (state.phase !== "IN_SESSION" && state.phase !== "DELIBERATING") return state;
-      return { ...state, verdict: action.verdict, error: null };
+      return { ...state, verdict: action.verdict, error: null, errorCode: null, retryAfterSec: null };
 
     case "REQUEST_FAILED":
       if (action.requestId !== state.requestId) return state;
       if (state.phase !== "IN_SESSION" && state.phase !== "DELIBERATING") return state;
-      return { ...state, error: action.message };
+      return { ...state, error: action.message, errorCode: action.code ?? null, retryAfterSec: action.retryAfterSec ?? null };
 
     case "TRIAL_DONE":
       if (state.phase !== "IN_SESSION") return state;
@@ -99,7 +105,7 @@ export function caseReducer(state: CaseState, action: CaseAction): CaseState {
       return {
         ...state,
         phase: "DELIBERATING",
-        error: null,
+        error: null, errorCode: null, retryAfterSec: null,
         verdict: null,
         requestId: state.requestId + 1,
         replay: false,
@@ -107,7 +113,7 @@ export function caseReducer(state: CaseState, action: CaseAction): CaseState {
 
     case "EDIT_CASE":
       if (state.phase !== "ERROR") return state;
-      return { ...state, phase: "FILING", error: null, verdict: null };
+      return { ...state, phase: "FILING", error: null, errorCode: null, retryAfterSec: null, verdict: null };
 
     case "REPLAY":
       if (state.phase !== "VERDICT" || !state.verdict) return state;

@@ -172,6 +172,43 @@ p.brand {
 .errorDialog .dialogTitle {
   margin-bottom: 2px;
 }
+/*
+ * When the text must scroll (zoomed-in or enlarged text), the actions stay
+ * pinned at the bottom of the dialog, so both are always visible and the text
+ * scrolls above them. The negative offsets reach over the dialog's bottom
+ * padding so scrolled text never shows beneath the buttons.
+ */
+.errorDialog .dialogActions {
+  position: sticky;
+  bottom: -16px;
+  margin-bottom: -16px;
+  padding-bottom: 16px;
+  background: var(--cream);
+  box-shadow: 0 -2px 0 0 var(--cream);
+}
+.errorDialog[data-compact] .dialogActions {
+  bottom: -10px;
+  margin-bottom: -10px;
+  padding-bottom: 10px;
+}
+/* Small stages: smaller text and one row of buttons, so the reason, the recovery line and both buttons fit. */
+.errorDialog[data-compact] {
+  gap: 6px;
+  padding: 10px 12px;
+  font-size: 14px;
+  line-height: 1.35;
+}
+.errorDialog[data-compact] .dialogActions {
+  flex-wrap: nowrap;
+  gap: 8px;
+  padding-top: 4px;
+}
+.errorDialog[data-compact] .dialogActions > button {
+  flex: 1 1 0;
+  min-width: 0;
+  padding-left: 6px;
+  padding-right: 6px;
+}
 
 /* ---------- verdict ---------- */
 

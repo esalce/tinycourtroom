@@ -11,6 +11,11 @@
  *   KV_REST_API_* (never mixed; the read-only token is not used). Missing or partial settings fail closed, unless
  *   TINYCOURT_ALLOW_MEMORY_RATE_LIMIT=true opts in to the per-instance
  *   memory limit (for a private `next start` on your own machine).
+ * - Live verdicts on a hosted platform, and in production without the memory
+ *   opt-in, also need TINYCOURT_DAILY_CAP: the most live cases the whole site
+ *   will hear per day (a whole number, 1 to 100000). It bounds daily spend
+ *   whatever the number of visitors. The owner chooses the amount; there is no
+ *   default. Elsewhere it is optional, and an invalid value always refuses.
  * - The opt-in is ignored on a hosted platform (Vercel sets VERCEL on every
  *   deployment, preview or production), so copying it into hosted settings
  *   cannot bypass the shared limit. Hosted live traffic needs Upstash, and
@@ -28,6 +33,8 @@ export const KV_VARS = ["KV_REST_API_URL", "KV_REST_API_TOKEN"] as const;
 export const REDIS_PAIRS = [UPSTASH_VARS, KV_VARS] as const;
 const NEEDS = `${UPSTASH_VARS.join(" and ")}, or ${KV_VARS.join(" and ")}`;
 export const MEMORY_OPT_IN = "TINYCOURT_ALLOW_MEMORY_RATE_LIMIT";
+export const DAILY_CAP_VAR = "TINYCOURT_DAILY_CAP";
+export const DAILY_CAP_MAX = 100_000;
 
 const isSet = (v: string | undefined) => typeof v === "string" && v.trim() !== "";
 
@@ -80,6 +87,23 @@ export function planRateLimit(env: Env): RateLimitPlan {
   return { kind: "memory", warning };
 }
 
+/** The site-wide daily case limit: a number, null when unset, or "invalid". */
+export function parseDailyCap(env: Env): number | null | "invalid" {
+  const raw = env[DAILY_CAP_VAR];
+  if (!isSet(raw)) return null;
+  const v = raw!.trim();
+  if (!/^\d+$/.test(v)) return "invalid";
+  const n = Number(v);
+  return n >= 1 && n <= DAILY_CAP_MAX ? n : "invalid";
+}
+
+/** Live traffic that must have a daily cap: hosted, or production without the private-run opt-in. */
+export function dailyCapRequired(env: Env): boolean {
+  if (isPracticeMode(env)) return false;
+  const production = env.NODE_ENV === "production" || hostedPlatform(env) !== null;
+  return production && !memoryOptInAccepted(env);
+}
+
 export interface ConfigProblem {
   code: "misconfigured";
   status: number;
@@ -113,6 +137,23 @@ export function checkServerConfig(env: Env): ConfigProblem | null {
           : hostedPlatform(env)
             ? `Hosted live traffic needs ${NEEDS}; or set MOCK_VERDICT=true for practice mode.`
             : `Set ${NEEDS}; or set ${MEMORY_OPT_IN}=true for a private run on your own machine.`),
+    };
+  }
+  const cap = parseDailyCap(env);
+  if (cap === "invalid") {
+    return {
+      code: "misconfigured",
+      status: 503,
+      message: "The court is closed until its daily limit is set up.",
+      log: `Refusing live verdicts: ${DAILY_CAP_VAR} must be a whole number from 1 to ${DAILY_CAP_MAX}.`,
+    };
+  }
+  if (cap === null && dailyCapRequired(env)) {
+    return {
+      code: "misconfigured",
+      status: 503,
+      message: "The court is closed until its daily limit is set up.",
+      log: `Refusing live verdicts: ${DAILY_CAP_VAR} is not set. Set it to the most live cases the site may hear per day; or set MOCK_VERDICT=true for practice mode.`,
     };
   }
   return null;

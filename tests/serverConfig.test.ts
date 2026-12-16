@@ -15,7 +15,8 @@ const URL = "https://secret-host.upstash.io";
 const TOKEN = "SECRET-UPSTASH-TOKEN";
 
 const prodLive = (over: Env = {}): Env => ({ NODE_ENV: "production", ANTHROPIC_API_KEY: KEY, ...over });
-const full = { UPSTASH_REDIS_REST_URL: URL, UPSTASH_REDIS_REST_TOKEN: TOKEN };
+const CAP = { TINYCOURT_DAILY_CAP: "50" };
+const full = { UPSTASH_REDIS_REST_URL: URL, UPSTASH_REDIS_REST_TOKEN: TOKEN, ...CAP };
 const noSecrets = (text: string) => {
   for (const secret of [KEY, URL, TOKEN]) expect(text).not.toContain(secret);
 };
@@ -176,7 +177,7 @@ describe("the memory opt-in on a hosted platform", () => {
 });
 
 describe("Vercel's Upstash integration names (KV_REST_API_*)", () => {
-  const kv = { KV_REST_API_URL: URL, KV_REST_API_TOKEN: TOKEN };
+  const kv = { KV_REST_API_URL: URL, KV_REST_API_TOKEN: TOKEN, ...CAP };
 
   it("a complete KV pair is used for the shared limit", () => {
     expect(planRateLimit(prodLive({ KV_REST_API_URL: ` ${URL} `, KV_REST_API_TOKEN: TOKEN }))).toEqual({
@@ -259,7 +260,7 @@ describe("on Vercel, NODE_ENV cannot relax the shared limit", () => {
   });
 
   it("a complete pair is used whatever NODE_ENV says", () => {
-    const env = vercel({ NODE_ENV: "development", ANTHROPIC_API_KEY: KEY, KV_REST_API_URL: URL, KV_REST_API_TOKEN: TOKEN });
+    const env = vercel({ NODE_ENV: "development", ANTHROPIC_API_KEY: KEY, KV_REST_API_URL: URL, KV_REST_API_TOKEN: TOKEN, ...CAP });
     expect(planRateLimit(env)).toEqual({ kind: "upstash", url: URL, token: TOKEN });
     expect(checkServerConfig(env)).toBeNull();
   });

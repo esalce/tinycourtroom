@@ -12,7 +12,9 @@ const html = renderToStaticMarkup(
 
 describe("AI-processing notice on the filing form", () => {
   it("says who may process the case and what to leave out", () => {
-    expect(AI_NOTICE).toBe("Cases may be sent to Anthropic for AI processing. Please leave out sensitive or personal details.");
+    expect(AI_NOTICE).toBe(
+      "Cases may be sent to Anthropic for AI processing. Use first names or nicknames, and leave out sensitive or personal details.",
+    );
   });
 
   it("makes no claim about storage or retention", () => {
@@ -90,8 +92,14 @@ describe("no field hides behind the button bar on small screens", () => {
 
   it("a focused field is scrolled fully into view, again after the keyboard resizes the screen", () => {
     expect(css).toMatch(/\.input\s*\{[^}]*scroll-margin-block:\s*12px/);
-    expect(source).toContain('el.scrollIntoView({ block: "nearest", inline: "nearest" })');
+    expect(source).toContain('target.scrollIntoView({ block: "nearest", inline: "nearest" })');
     expect(source).toContain("revealField(e.currentTarget)");
     expect(source).toMatch(/visualViewport[\s\S]*addEventListener\("resize"/);
+  });
+
+  it("a focused judge reveals the whole card, not just its hidden 1px radio", () => {
+    expect(source).toMatch(/el\.type === "radio" \? \(el\.closest\("label"\) \?\? el\) : el/);
+    expect(source).toMatch(/name="judge"[\s\S]*onFocus=\{\(e\) => revealField\(e\.currentTarget\)\}/);
+    expect(css).toMatch(/\.judgeCard\s*\{[^}]*scroll-margin-block:\s*10px/);
   });
 });

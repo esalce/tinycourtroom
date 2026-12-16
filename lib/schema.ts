@@ -1,3 +1,4 @@
+import { contradictsWinner, fallbackHeadline, fallbackLine } from "./outcome";
 import { z } from "zod";
 import { JUDGE_IDS } from "./judges";
 
@@ -204,7 +205,7 @@ export const ModelVerdictSchema = z.object({
     .describe("First person, one or two sentences: which personal bias was in play and whether it affected the outcome. Empty if out of jurisdiction."),
   winner: z
     .enum(WINNERS)
-    .describe('Who prevails, following from the considerations. Use "both_guilty" only when both sides are truly indefensible.'),
+    .describe('Who prevails, following from the considerations. Use "both_guilty" only when fault is genuinely shared, and then say how it splits.'),
   holding: z
     .string()
     .describe(`The bottom line in plain English: who wins and the core reason, one sentence. ${ATTRIBUTE_CLAIMS} Empty if out of jurisdiction.`),
@@ -215,7 +216,7 @@ export const ModelVerdictSchema = z.object({
     ),
   headline: z
     .string()
-    .describe("A grave, punchy headline for the ruling. 60 characters at most."),
+    .describe("A grave, punchy headline for the ruling, agreeing with the winner. 60 characters at most. Leave \"guilty\" and \"not guilty\" to the reveal."),
   findingsOfFact: z
     .array(z.string())
     .describe(
@@ -374,6 +375,12 @@ export function finalizeVerdict(raw: ModelVerdict): Verdict {
   if (monologue.length < 1) {
     throw new VerdictFormatError("The judge said nothing from the bench.");
   }
+  // Drop spoken lines whose guilt wording contradicts the winner. If none is
+  // left, say the outcome plainly rather than keep a known contradiction.
+  const consistent = monologue.filter((l) => !contradictsWinner(l, raw.winner));
+  if (consistent.length < monologue.length) {
+    monologue.splice(0, monologue.length, ...(consistent.length ? consistent : [fallbackLine(raw.winner)]));
+  }
 
   const order = clampText(
     (raw.order ?? "").replace(/^\s*it is hereby ordered,?\s*(that\s+)?/i, ""),
@@ -395,7 +402,10 @@ export function finalizeVerdict(raw: ModelVerdict): Verdict {
     winner: raw.winner,
     holding: clampText(raw.holding ?? "", VERDICT_LIMITS.holding),
     monologue,
-    headline: clampText(raw.headline ?? "", VERDICT_LIMITS.headline),
+    headline: (() => {
+      const h = clampText(raw.headline ?? "", VERDICT_LIMITS.headline);
+      return h && contradictsWinner(h, raw.winner) ? fallbackHeadline(raw.winner) : h;
+    })(),
     findingsOfFact: findings.slice(0, 3),
     conclusion: clampText(raw.conclusion ?? "", VERDICT_LIMITS.conclusion),
     citedPrecedent: clampText(raw.citedPrecedent ?? "", VERDICT_LIMITS.citedPrecedent),

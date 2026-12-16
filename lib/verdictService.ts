@@ -52,7 +52,7 @@ export function spendLimitKind(err: unknown): "spend_limit" | "spend_cap" | null
 }
 
 /** Shown to visitors while the API budget is used up. Says nothing about the budget itself. */
-export const CLOSED_MESSAGE = "The court has adjourned for now. Please come back later.";
+export const CLOSED_MESSAGE = "The court has adjourned for now.";
 
 const safeRequestId = (id: unknown) => (typeof id === "string" && /^[A-Za-z0-9_-]{1,128}$/.test(id) ? id : null);
 

@@ -64,7 +64,7 @@ export const LENGTH_LIMITS = `Length limits (strict):
 - decidingFactor: one or two sentences, 380 characters or fewer.
 - biasDisclosure: one or two sentences, first person.
 - monologue: 4 or 5 lines, each 170 characters or fewer.
-- headline: 60 characters or fewer.
+- headline: 60 characters or fewer, agreeing with the winner; leave "guilty" and "not guilty" to the reveal.
 - findingsOfFact: exactly 3 items, one sentence each, each attributed to a party or to the dispute as filed.
 - conclusion: 2 to 3 sentences.
 - citedPrecedent: one invented case name with a short holding.

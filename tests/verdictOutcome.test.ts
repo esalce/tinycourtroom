@@ -80,12 +80,12 @@ describe("the reveal, the announcement and the written opinion agree", () => {
 });
 
 describe("the how-to screen", () => {
-  it("explains the outcome as guilty or not guilty, not 'someone is found guilty'", () => {
+  it("names all three outcomes, not 'someone is found guilty'", () => {
     const html = renderToStaticMarkup(
       createElement(TitleScreen, { screen: "howto", themeId: "spring", onTheme() {}, onStart() {}, onHowTo() {}, onBack() {} }),
     );
     expect(html).not.toContain("someone is found guilty");
-    expect(html).toContain("is the defendant guilty or not guilty?");
+    expect(html).toContain("the defendant is found guilty or not guilty, or both parties are found guilty.");
   });
 });
 

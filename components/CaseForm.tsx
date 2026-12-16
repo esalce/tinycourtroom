@@ -9,7 +9,7 @@ import styles from "./CaseForm.module.css";
 
 /** Shown under the form's title, before any details are typed. In live mode the filing goes to Anthropic's API to be judged. */
 export const AI_NOTICE =
-  "Cases may be sent to Anthropic for AI processing. Please leave out sensitive or personal details.";
+  "Cases may be sent to Anthropic for AI processing. Use first names or nicknames, and leave out sensitive or personal details.";
 
 interface Props {
   draft: FormDraft;
@@ -20,9 +20,13 @@ interface Props {
   onFocusSide: (side: "plaintiff" | "defendant" | null) => void;
 }
 
-/** Scroll a focused field fully into view; browsers stop once any part shows. */
-function revealField(el: HTMLElement) {
-  el.scrollIntoView({ block: "nearest", inline: "nearest" });
+/**
+ * Scroll a focused field fully into view; browsers stop once any part shows.
+ * A judge's radio button is a hidden 1px input, so its whole card is revealed.
+ */
+export function revealField(el: HTMLElement) {
+  const target = el instanceof HTMLInputElement && el.type === "radio" ? (el.closest("label") ?? el) : el;
+  target.scrollIntoView({ block: "nearest", inline: "nearest" });
 }
 
 const ORDER: FormField[] = [
@@ -184,6 +188,7 @@ export function CaseForm({ draft, style, onEdit, onSurprise, onSubmit, onFocusSi
                     value={jid}
                     checked={draft.judge === jid}
                     onChange={() => onEdit("judge", jid)}
+                    onFocus={(e) => revealField(e.currentTarget)}
                     className={styles.radio}
                   />
                   <span className={styles.judgeFace} aria-hidden="true">
