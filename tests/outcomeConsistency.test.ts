@@ -538,11 +538,27 @@ describe("a guilt phrase after a possible sentence end is not covered by the pla
     ["Alice waited...not guilty.", "plaintiff", true],
     ["Alice waited. not guilty.", "plaintiff", true],
     ["Alice nagged... guilty.", "defendant", true],
+    // The same after ? or ! (flagged on 2c30b38; missed on de7bc7b and 165d4ae).
+    ["Alice waited?... not guilty.", "plaintiff", true],
+    ["Alice waited!... not guilty.", "plaintiff", true],
+    ["Alice waited?!...not guilty.", "plaintiff", true],
+    ["Alice nagged!... guilty.", "defendant", true],
+    // Converse: a subject or a name in between still decides.
+    ["Alice waited?... and is not guilty.", "plaintiff", false],
+    ["Alice waited?... Alice is not guilty.", "plaintiff", false],
+    ["Alice is not guilty?... really.", "plaintiff", false],
+    ["Alice wins!... Bob is guilty.", "plaintiff", false],
+    ["Alice waited?... he is not guilty.", "plaintiff", true],
     // Converse: words between keep it attached; other abbreviation dots are not an ellipsis.
     ["Alice is innocent, i.e. not guilty.", "plaintiff", false],
     ["Alice left at 2 a.m. not guilty.", "plaintiff", false],
   ] as const)("%j with %s winning -> %s", (text, winner, contradicts) => {
     expect(contradictsWinner(text, winner, AB)).toBe(contradicts);
+  });
+
+  it("the written opinion drops a subjectless sentence after ?... whole, leaving no fragment", () => {
+    expect(consistentSentences("Alice waited?... not guilty. Pay up.", "plaintiff", AB, "F")).toBe("Pay up.");
+    expect(consistentSentences("Alice waited?... and is not guilty. Pay up.", "plaintiff", AB, "F")).toBe("Alice waited?... and is not guilty. Pay up.");
   });
 
   it("the written opinion keeps valid sentences around these exactly", () => {
@@ -830,10 +846,30 @@ describe("fully contradicted holding and conclusion", () => {
 });
 
 describe("heuristic limits (pinned so they are known, not fixed)", () => {
-  // Pre-existing: each gives the same wrong answer on 2c30b38. Not desired behaviour.
+  // Not desired behaviour. Most give the same wrong answer on 2c30b38; where 2c30b38 answers correctly, the title says so.
   // Known limitations of this check, written as the CORRECT expectation and skipped, so a future fix only removes
   // `.skip`. The title gives what happens today on this tree and on 2c30b38. Nothing asserts the wrong output.
   const KNOWN: { title: string; actual: () => unknown; expected: unknown }[] = [
+    {
+      title: '"Alice asked "why?" not guilty." (plaintiff wins): expected true, as with "why?... not guilty"; actual false here, on 165d4ae and on de7bc7b, true on 2c30b38 (only a space after ? or ! makes a lower-case phrase a new piece; also "no!" and "no." in quotes)',
+      actual: () => contradictsWinner('Alice asked "why?" not guilty.', "plaintiff", AB),
+      expected: true,
+    },
+    {
+      title: '"Alice waited?not guilty." (plaintiff wins): expected true; actual false here, on 165d4ae and on de7bc7b, true on 2c30b38 (same cause: no space after ?)',
+      actual: () => contradictsWinner("Alice waited?not guilty.", "plaintiff", AB),
+      expected: true,
+    },
+    {
+      title: '"Alice waited?.. not guilty." (plaintiff wins): expected true, as with "?..." and "?."; actual false here, true on 2c30b38 (two full stops after ? are not read as an ellipsis)',
+      actual: () => contradictsWinner("Alice waited?.. not guilty.", "plaintiff", AB),
+      expected: true,
+    },
+    {
+      title: '"Alice waited?\u2026 not guilty." (plaintiff wins): expected true, as with "?..."; actual false here, true on 2c30b38 (the single ellipsis character is not a possible sentence end; see below)',
+      actual: () => contradictsWinner("Alice waited?\u2026 not guilty.", "plaintiff", AB),
+      expected: true,
+    },
     {
       title: '"Alice is not guilty (see Bob) and she is innocent." (plaintiff wins): expected false if "she" is Alice; actual true here and on 2c30b38 (a pronoun is not matched to a person, so one beside a cited defendant is flagged)',
       actual: () => contradictsWinner("Alice is not guilty (see Bob) and she is innocent.", "plaintiff", AB),

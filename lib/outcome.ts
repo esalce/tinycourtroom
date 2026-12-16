@@ -315,10 +315,11 @@ function detached(read: string, spans: PartySpan[], a: number, at: number): bool
   for (const m of read.slice(a).matchAll(MAYBE_END)) {
     if (a + m.index + m[0].length > at) continue;
     from = a + m.index + m[0].length;
-    ellipsis = m[0].startsWith("...");
+    ellipsis = /^[!?]*\.\.\./.test(m[0]); // "...", also straight after ? or ! ("why?... not guilty")
   }
   if (from < 0) return false;
-  // Straight after three full stops, with nothing between, the phrase has no subject: "Alice waited... not guilty".
+  // Straight after three full stops (alone or after ? or !), with nothing between, the phrase has no subject:
+  // "Alice waited... not guilty", "Alice waited?... not guilty".
   if (ellipsis && from === at) return true;
   if (spans.some((s) => s.role === "P" && s.start >= from && s.end <= at)) return false;
   const seg = read.slice(from, at);
