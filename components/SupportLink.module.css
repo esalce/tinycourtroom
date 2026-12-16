@@ -1,0 +1,20 @@
+/* Quiet next to the fine print, but at least 44px tall for thumbs. */
+.link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 8px;
+  font-size: 16px;
+  color: var(--plum);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  touch-action: manipulation;
+}
+.link:hover {
+  color: var(--red-ink);
+}
+/* Gold, the global focus colour, is too faint on the cream card. */
+.link:focus-visible {
+  outline: 3px solid var(--plum);
+  outline-offset: 2px;
+}

@@ -6,6 +6,7 @@ import { GAVEL, JUDGE_SPRITES, PAPER } from "@/sprites/characters";
 import { getJudge, JUDGE_IDS } from "@/lib/judges";
 import { THEME_IDS, THEMES, type ThemeId } from "@/lib/themes";
 import { SoundToggle } from "./SceneControls";
+import { SupportLink } from "./SupportLink";
 import styles from "./TitleScreen.module.css";
 
 export type Screen = "title" | "howto";
@@ -50,6 +51,7 @@ export function TitleScreen({ screen, themeId, onTheme, onStart, onHowTo, onBack
             <SoundToggle showLabel onTitle />
             <p className={styles.fine}>Not a real court. Extremely binding anyway.</p>
           </div>
+          <SupportLink />
         </section>
       ) : (
         <section className={`${styles.card} ${styles.howto} pixel-box`} aria-labelledby="howto-heading">
