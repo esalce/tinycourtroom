@@ -13,7 +13,7 @@ import {
 import { mockModelVerdict } from "./mockVerdict";
 
 export const DEFAULT_MODEL = "claude-sonnet-5-5";
-export const REQUEST_TIMEOUT_MS = 20_000;
+export const REQUEST_TIMEOUT_MS = 25_000;
 
 export class VerdictError extends Error {
   constructor(
@@ -37,7 +37,7 @@ export function getClient(): Anthropic {
   if (!process.env.ANTHROPIC_API_KEY) {
     throw new VerdictError("misconfigured", "The court has no clerk on duty (API key missing).", 500);
   }
-  // One retry, 20 second timeout per attempt. The SDK retries timeouts, 429s and 5xx.
+  // One retry, 25 second timeout per attempt (two attempts stay under the 55 s client limit). The SDK retries timeouts, 429s and 5xx.
   cachedClient ??= new Anthropic({ timeout: REQUEST_TIMEOUT_MS, maxRetries: 1 });
   return cachedClient;
 }
@@ -46,7 +46,8 @@ type Effort = "low" | "medium" | "high";
 
 function readEffort(): Effort {
   const e = process.env.ANTHROPIC_EFFORT;
-  return e === "medium" || e === "high" ? e : "low";
+  // Medium by default: real reasoning needs some thought. "low" is faster.
+  return e === "low" || e === "high" ? e : "medium";
 }
 
 export async function requestVerdict(input: CaseInput, client: VerdictClient): Promise<Verdict> {

@@ -326,3 +326,54 @@
   font-style: italic;
   font-weight: 700;
 }
+
+.holding {
+  margin: 0.6em 0 0.2em;
+  padding: 0.55em 0.75em;
+  font-size: 1.08em;
+  line-height: 1.4;
+  background: var(--gold);
+  box-shadow:
+    0 -2px 0 0 var(--ink),
+    0 2px 0 0 var(--ink),
+    -2px 0 0 0 var(--ink),
+    2px 0 0 0 var(--ink);
+}
+.holdingLabel {
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+.steelman {
+  margin: 0;
+}
+.steelman dt {
+  margin-top: 0.35em;
+  font-weight: 700;
+}
+.steelman dd {
+  margin: 0.1em 0 0 1.4em;
+}
+.weight {
+  display: inline-block;
+  padding: 0 0.35em;
+  font-size: 0.72em;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted-ink);
+  box-shadow: inset 0 0 0 1px var(--muted-ink);
+}
+.weight[data-weight="decisive"] {
+  color: var(--cream);
+  background: var(--ink);
+  box-shadow: none;
+}
+.deciding {
+  margin: 0.8em 0 0;
+  padding-left: 0.6em;
+  border-left: 3px solid var(--red-ink);
+}
+.decidingLabel {
+  font-weight: 700;
+  font-style: italic;
+}

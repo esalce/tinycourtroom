@@ -30,12 +30,16 @@ const meta: CaseMeta = { caseNumber: "TC-2026-00042", filedOn: "Dec 16, 2026" };
 const verdict: Verdict = {
   outOfJurisdiction: false,
   jurisdictionNote: "",
+  question: "Whether Sam could eat the last dumpling Eddie paid for.",
+  steelman: { plaintiff: "Eddie paid for it.", defendant: "It sat unclaimed for forty minutes." },
   considerations: [
-    { point: "Who paid for the dumplings", analysis: "Eddie paid. That is not nothing.", favors: "plaintiff" },
-    { point: "The shared fridge", analysis: "A shared fridge is not a buffet.", favors: "neither" },
+    { point: "Who paid for the dumplings", analysis: "Eddie paid. That is not nothing.", favors: "plaintiff", weight: "decisive" },
+    { point: "The shared fridge", analysis: "A shared fridge is not a buffet.", favors: "neither", weight: "minor" },
   ],
+  decidingFactor: "Eddie paid.",
   biasDisclosure: "I favor whoever was calmer.",
   winner: "plaintiff",
+  holding: "Eddie wins: he paid for the dumpling.",
   monologue: ["I have read the filings.", "The Court finds..."],
   headline: "Court Sides With Eddie",
   findingsOfFact: ["One.", "Two.", "Three."],
@@ -43,6 +47,7 @@ const verdict: Verdict = {
   citedPrecedent: "Crumb v. Lid (Tiny Ct. 1987)",
   order: "Sam shall buy dumplings",
   sentence: "Sam shall make tea.",
+  goingForward: "Ask before eating the last one.",
   dissent: "I would have shared. — a bunny",
 };
 

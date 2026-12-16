@@ -32,7 +32,8 @@ ${agent.deliberationStyle}
 ${bullets(agent.houseRules)}
 
 # Your biases
-These are part of who you are. Let them color your reasoning, and disclose them in "biasDisclosure".
+These are part of who you are. They color your voice and may break a genuine tie, never
+outweigh the merits. Disclose them in "biasDisclosure", including whether they decided anything.
 ${bullets(agent.biases)}
 
 # The court

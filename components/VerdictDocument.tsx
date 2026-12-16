@@ -91,6 +91,20 @@ export const VerdictDocument = forwardRef<HTMLElement, Props>(function VerdictDo
         </h2>
         <p className={styles.headline}>&ldquo;{verdict.headline}&rdquo;</p>
 
+        {verdict.holding && (
+          <p className={styles.holding}>
+            <span className={styles.holdingLabel}>The Court holds:</span> {endWithPeriod(verdict.holding)}
+          </p>
+        )}
+
+        {/* The saved PNG is a compact ruling card; the full opinion lives on screen. */}
+        {variant === "live" && verdict.question && (
+          <section>
+            <h3 className={styles.section}>Question Presented</h3>
+            <p className={styles.body}>{endWithPeriod(verdict.question)}</p>
+          </section>
+        )}
+
         {variant === "live" && verdict.monologue.length > 0 && (
           <section>
             <h3 className={styles.section}>Remarks from the Bench</h3>
@@ -102,14 +116,32 @@ export const VerdictDocument = forwardRef<HTMLElement, Props>(function VerdictDo
           </section>
         )}
 
-        <section>
-          <h3 className={styles.section}>Findings of Fact</h3>
-          <ol className={styles.findings}>
-            {verdict.findingsOfFact.map((f, i) => (
-              <li key={i}>{endWithPeriod(f)}</li>
-            ))}
-          </ol>
-        </section>
+        {variant === "live" && (
+          <section>
+            <h3 className={styles.section}>Findings of Fact</h3>
+            <ol className={styles.findings}>
+              {verdict.findingsOfFact.map((f, i) => (
+                <li key={i}>{endWithPeriod(f)}</li>
+              ))}
+            </ol>
+          </section>
+        )}
+
+        {(verdict.steelman.plaintiff || verdict.steelman.defendant) && (
+          <section>
+            <h3 className={styles.section}>Each Side&rsquo;s Best Argument</h3>
+            <dl className={styles.steelman}>
+              <dt>
+                <span className={styles.favors} data-favors="plaintiff">Plaintiff</span> {filed.plaintiff.name}
+              </dt>
+              <dd>{endWithPeriod(verdict.steelman.plaintiff)}</dd>
+              <dt>
+                <span className={styles.favors} data-favors="defendant">Defendant</span> {filed.defendant.name}
+              </dt>
+              <dd>{endWithPeriod(verdict.steelman.defendant)}</dd>
+            </dl>
+          </section>
+        )}
 
         {verdict.considerations.length > 0 && (
           <section>
@@ -119,6 +151,9 @@ export const VerdictDocument = forwardRef<HTMLElement, Props>(function VerdictDo
                 <li key={i}>
                   <p className={styles.reasonHead}>
                     <span className={styles.reasonPoint}>{c.point.replace(/[.:]$/, "")}.</span>{" "}
+                    <span className={styles.weight} data-weight={c.weight}>
+                      {c.weight}
+                    </span>{" "}
                     <span className={styles.favors} data-favors={c.favors}>
                       {c.favors === "neither"
                         ? "Weighs for neither"
@@ -129,7 +164,12 @@ export const VerdictDocument = forwardRef<HTMLElement, Props>(function VerdictDo
                 </li>
               ))}
             </ol>
-            {verdict.biasDisclosure && (
+            {verdict.decidingFactor && (
+              <p className={styles.deciding}>
+                <span className={styles.decidingLabel}>The deciding factor.</span> {endWithPeriod(verdict.decidingFactor)}
+              </p>
+            )}
+            {variant === "live" && verdict.biasDisclosure && (
               <p className={styles.disclosure}>
                 <span className={styles.disclosureLabel}>Disclosure of judicial bias.</span> {endWithPeriod(verdict.biasDisclosure)}
               </p>
@@ -137,12 +177,14 @@ export const VerdictDocument = forwardRef<HTMLElement, Props>(function VerdictDo
           </section>
         )}
 
-        <section>
-          <h3 className={styles.section}>Conclusions of Law</h3>
-          <p className={styles.body}>
-            {endWithPeriod(verdict.conclusion)} <em>See</em> <span className={styles.cite}>{verdict.citedPrecedent.replace(/\.$/, "")}</span>.
-          </p>
-        </section>
+        {variant === "live" && (
+          <section>
+            <h3 className={styles.section}>Conclusions of Law</h3>
+            <p className={styles.body}>
+              {endWithPeriod(verdict.conclusion)} <em>See</em> <span className={styles.cite}>{verdict.citedPrecedent.replace(/\.$/, "")}</span>.
+            </p>
+          </section>
+        )}
 
         <section>
           <h3 className={styles.section}>Order</h3>
@@ -153,6 +195,12 @@ export const VerdictDocument = forwardRef<HTMLElement, Props>(function VerdictDo
             forthwith, to wit: {endWithPeriod(verdict.sentence)}
             <sup className={styles.fnMark}>*</sup>
           </p>
+          {verdict.goingForward && (
+            <p className={styles.body}>
+              <span className={styles.ordered}>GOING FORWARD</span>, the parties shall abide by the following rule:{" "}
+              {endWithPeriod(verdict.goingForward)}
+            </p>
+          )}
         </section>
 
         <div className={styles.signoff}>

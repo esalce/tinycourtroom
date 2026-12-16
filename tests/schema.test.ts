@@ -5,6 +5,7 @@ import {
   LIMITS,
   FAVORS,
   VERDICT_LIMITS,
+  WEIGHTS,
   VerdictFormatError,
   VerdictSchema,
   clampText,
@@ -122,12 +123,24 @@ describe("validateDraft / CaseInputSchema", () => {
 const raw = (over: Partial<ModelVerdict> = {}): ModelVerdict => ({
   outOfJurisdiction: false,
   jurisdictionNote: "",
+  question: "Whether Sam could eat the last dumpling Eddie paid for.",
+  steelman: {
+    plaintiff: "Eddie paid for the dumplings and was saving the last one.",
+    defendant: "It sat unclaimed for forty minutes in a shared fridge.",
+  },
   considerations: [
-    { point: "Who paid for the dumplings", analysis: "Eddie paid for them, which counts for a great deal.", favors: "plaintiff" },
-    { point: "The forty minute gap", analysis: "Sam waited, but not long enough.", favors: "neither" },
+    {
+      point: "Who paid for the dumplings",
+      analysis: "Eddie paid for them, which counts for a great deal.",
+      favors: "plaintiff",
+      weight: "decisive",
+    },
+    { point: "The forty minute gap", analysis: "Sam waited, but not long enough.", favors: "neither", weight: "minor" },
   ],
+  decidingFactor: "Eddie paid, and payment implies a claim.",
   biasDisclosure: "I favor whoever shares snacks.",
   winner: "plaintiff",
+  holding: "Eddie wins: he paid for the dumpling and meant to eat it.",
   monologue: ["Everyone spoke from the heart.", "And so, the Court finds..."],
   headline: "Court Sides With Eddie",
   findingsOfFact: ["Finding one.", "Finding two.", "Finding three."],
@@ -135,6 +148,7 @@ const raw = (over: Partial<ModelVerdict> = {}): ModelVerdict => ({
   citedPrecedent: "Crumb v. Lid (Tiny Ct. 1987)",
   order: "Sam shall buy dumplings.",
   sentence: "Sam shall make tea.",
+  goingForward: "Ask before eating the last of anything.",
   dissent: "I would have shared. — a bunny",
   ...over,
 });
@@ -250,8 +264,8 @@ describe("finalizeVerdict", () => {
 });
 
 describe("finalizeVerdict: deliberation fields", () => {
-  const c = (point: string, analysis: string, favors: string = "plaintiff") =>
-    ({ point, analysis, favors }) as ModelVerdict["considerations"][number];
+  const c = (point: string, analysis: string, favors: string = "plaintiff", weight: string = "minor") =>
+    ({ point, analysis, favors, weight }) as ModelVerdict["considerations"][number];
 
   it("passes considerations, bias disclosure and monologue through", () => {
     const r = raw();
@@ -302,7 +316,7 @@ describe("finalizeVerdict: deliberation fields", () => {
         monologue: [at(130)],
       }),
     );
-    expect(v.considerations[0]).toEqual({ point: at(70), analysis: at(280), favors: "plaintiff" });
+    expect(v.considerations[0]).toEqual({ point: at(70), analysis: at(280), favors: "plaintiff", weight: "minor" });
     expect(v.biasDisclosure).toBe(at(260));
     expect(v.monologue).toEqual([at(130)]);
   });
@@ -322,7 +336,7 @@ describe("finalizeVerdict: deliberation fields", () => {
     const missing = finalizeVerdict(
       raw({
         considerations: [
-          { point: "A", analysis: "B" } as ModelVerdict["considerations"][number],
+          { point: "A", analysis: "B", weight: "minor" } as ModelVerdict["considerations"][number],
           c("C", "D", "PLAINTIFF"),
         ],
       }),
@@ -380,6 +394,118 @@ describe("finalizeVerdict: deliberation fields", () => {
     const empty = finalizeVerdict(raw({ outOfJurisdiction: true, considerations: [], monologue: [] }));
     expect(empty.considerations).toEqual([]);
     expect(VerdictSchema.safeParse(empty).success).toBe(true);
+  });
+});
+
+describe("finalizeVerdict: reasoning fields", () => {
+  const k = (weight: unknown, favors = "plaintiff") =>
+    ({ point: "A point", analysis: "An analysis.", favors, weight }) as ModelVerdict["considerations"][number];
+
+  it("passes question, steelman, decidingFactor, holding and goingForward through", () => {
+    const r = raw();
+    const v = finalizeVerdict(r);
+    expect(v.question).toBe(r.question);
+    expect(v.steelman).toEqual(r.steelman);
+    expect(v.decidingFactor).toBe(r.decidingFactor);
+    expect(v.holding).toBe(r.holding);
+    expect(v.goingForward).toBe(r.goingForward);
+    expect(v.considerations.map((c) => c.weight)).toEqual(["decisive", "minor"]);
+  });
+
+  it("exports the weights and the new limits", () => {
+    expect([...WEIGHTS]).toEqual(["decisive", "significant", "minor"]);
+    expect(VERDICT_LIMITS).toMatchObject({ question: 160, holding: 220, steelman: 260, decidingFactor: 260, goingForward: 240 });
+  });
+
+  it("clamps every new text field to its limit", () => {
+    for (const s of [words(400), "x".repeat(2000)]) {
+      const v = finalizeVerdict(
+        raw({ question: s, steelman: { plaintiff: s, defendant: s }, decidingFactor: s, holding: s, goingForward: s }),
+      );
+      expect(v.question.length).toBeLessThanOrEqual(VERDICT_LIMITS.question);
+      expect(v.steelman.plaintiff.length).toBeLessThanOrEqual(VERDICT_LIMITS.steelman);
+      expect(v.steelman.defendant.length).toBeLessThanOrEqual(VERDICT_LIMITS.steelman);
+      expect(v.decidingFactor.length).toBeLessThanOrEqual(VERDICT_LIMITS.decidingFactor);
+      expect(v.holding.length).toBeLessThanOrEqual(VERDICT_LIMITS.holding);
+      expect(v.goingForward.length).toBeLessThanOrEqual(VERDICT_LIMITS.goingForward);
+      for (const t of [v.question, v.steelman.plaintiff, v.steelman.defendant, v.decidingFactor, v.holding, v.goingForward]) {
+        expect(t.endsWith("…")).toBe(true);
+      }
+      expect(VerdictSchema.safeParse(v).success).toBe(true);
+    }
+  });
+
+  it("keeps the new fields unchanged exactly at their limits", () => {
+    const at = (n: number) => "a".repeat(n);
+    const v = finalizeVerdict(
+      raw({
+        question: at(160),
+        steelman: { plaintiff: at(260), defendant: at(260) },
+        decidingFactor: at(260),
+        holding: at(220),
+        goingForward: at(240),
+      }),
+    );
+    expect(v.question).toBe(at(160));
+    expect(v.steelman).toEqual({ plaintiff: at(260), defendant: at(260) });
+    expect(v.decidingFactor).toBe(at(260));
+    expect(v.holding).toBe(at(220));
+    expect(v.goingForward).toBe(at(240));
+  });
+
+  it("keeps valid weights and coerces unknown or missing ones to significant", () => {
+    const v = finalizeVerdict(raw({ considerations: [k("decisive"), k("minor"), k("huge"), k(undefined)] }));
+    expect(v.considerations.map((c) => c.weight)).toEqual(["decisive", "minor", "significant", "significant"]);
+    const w = finalizeVerdict(raw({ considerations: [k("significant"), k("DECISIVE")] }));
+    expect(w.considerations.map((c) => c.weight)).toEqual(["significant", "significant"]);
+  });
+
+  it("fills a missing steelman with empty strings", () => {
+    const v = finalizeVerdict(raw({ steelman: undefined as unknown as ModelVerdict["steelman"] }));
+    expect(v.steelman).toEqual({ plaintiff: "", defendant: "" });
+    const half = finalizeVerdict(
+      raw({ steelman: { plaintiff: "Only mine." } as unknown as ModelVerdict["steelman"] }),
+    );
+    expect(half.steelman).toEqual({ plaintiff: "Only mine.", defendant: "" });
+    expect(VerdictSchema.safeParse(half).success).toBe(true);
+  });
+
+  it("optional reasoning fields may be empty or missing", () => {
+    const v = finalizeVerdict(
+      raw({
+        question: "",
+        decidingFactor: undefined as unknown as string,
+        goingForward: "   ",
+      }),
+    );
+    expect(v.question).toBe("");
+    expect(v.decidingFactor).toBe("");
+    expect(v.goingForward).toBe("");
+  });
+
+  it("requires a holding for an in-jurisdiction verdict", () => {
+    expect(() => finalizeVerdict(raw({ holding: "" }))).toThrow(VerdictFormatError);
+    expect(() => finalizeVerdict(raw({ holding: "  \n  " }))).toThrow(/missing its holding/);
+    expect(() => finalizeVerdict(raw({ holding: undefined as unknown as string }))).toThrow(VerdictFormatError);
+  });
+
+  it("out of jurisdiction: empties all reasoning fields and needs no holding", () => {
+    const v = finalizeVerdict(
+      raw({
+        outOfJurisdiction: true,
+        question: "Q?",
+        steelman: { plaintiff: "P", defendant: "D" },
+        decidingFactor: "F",
+        holding: "",
+        goingForward: "G",
+      }),
+    );
+    expect(v.question).toBe("");
+    expect(v.steelman).toEqual({ plaintiff: "", defendant: "" });
+    expect(v.decidingFactor).toBe("");
+    expect(v.holding).toBe("");
+    expect(v.goingForward).toBe("");
+    expect(VerdictSchema.safeParse(v).success).toBe(true);
   });
 });
 

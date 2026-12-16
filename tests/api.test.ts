@@ -13,7 +13,7 @@ import {
 import { CASES_PER_HOUR, clientIp, createMemoryLimiter, type RateLimiter } from "@/lib/rateLimit";
 import { mockModelVerdict } from "@/lib/mockVerdict";
 import { JUDGE_IDS } from "@/lib/judges";
-import { VERDICT_LIMITS, VerdictSchema, finalizeVerdict, type CaseInput, type ModelVerdict, type Verdict } from "@/lib/schema";
+import { VERDICT_LIMITS, VerdictSchema, WEIGHTS, finalizeVerdict, type CaseInput, type ModelVerdict, type Verdict } from "@/lib/schema";
 
 const input: CaseInput = {
   dispute: "Who ate the last dumpling",
@@ -25,12 +25,29 @@ const input: CaseInput = {
 const modelVerdict: ModelVerdict = {
   outOfJurisdiction: false,
   jurisdictionNote: "",
+  question: "Whether a dumpling left unclaimed for forty minutes in a shared fridge is fair game.",
+  steelman: {
+    plaintiff: "Eddie paid for the dumplings, so the last one was his to save.",
+    defendant: "Food left unclaimed in a shared fridge for forty minutes is reasonably presumed abandoned.",
+  },
   considerations: [
-    { point: "The Doctrine of First Claim", analysis: "Eddie paid, but never claimed the dumpling aloud.", favors: "defendant" },
-    { point: "Forty minutes unclaimed", analysis: "By the customs of the Pond, forty minutes is abandonment.", favors: "defendant" },
+    {
+      point: "The Doctrine of First Claim",
+      analysis: "Eddie paid, but never claimed the dumpling aloud.",
+      favors: "defendant",
+      weight: "decisive",
+    },
+    {
+      point: "Forty minutes unclaimed",
+      analysis: "By the customs of the Pond, forty minutes is abandonment.",
+      favors: "defendant",
+      weight: "significant",
+    },
   ],
+  decidingFactor: "Eddie never said the dumpling was his.",
   biasDisclosure: "I revere whoever honored the old ways of the shared fridge.",
   winner: "defendant",
+  holding: "Sam wins: an unclaimed dumpling in a shared fridge is fair game.",
   monologue: ["The Pond has weighed the dumpling.", "And so, the Court finds..."],
   headline: "Pond Sides With Sam",
   findingsOfFact: ["One.", "Two.", "Three."],
@@ -38,6 +55,7 @@ const modelVerdict: ModelVerdict = {
   citedPrecedent: "Lily v. Pad (Pond Ct. 1802)",
   order: "IT IS HEREBY ORDERED that Eddie label his food",
   sentence: "Eddie shall buy a marker.",
+  goingForward: "Label food you mean to save.",
   dissent: "Dumplings are sacred. — Juror No. 3, a duck",
 };
 
@@ -436,11 +454,58 @@ describe("mockVerdict", () => {
       }
     });
 
+    it.each(cases)("%s / %s: reasoning fields are filled in and within limits", (_j, _d, c) => {
+      const raw = mockModelVerdict(c);
+      expect(raw.question.trim().length).toBeGreaterThan(0);
+      expect(raw.steelman.plaintiff.trim().length).toBeGreaterThan(0);
+      expect(raw.steelman.defendant.trim().length).toBeGreaterThan(0);
+      expect(raw.decidingFactor.trim().length).toBeGreaterThan(0);
+      expect(raw.holding.trim().length).toBeGreaterThan(0);
+      expect(raw.goingForward.trim().length).toBeGreaterThan(0);
+      expect(raw.question.length).toBeLessThanOrEqual(VERDICT_LIMITS.question);
+      expect(raw.steelman.plaintiff.length).toBeLessThanOrEqual(VERDICT_LIMITS.steelman);
+      expect(raw.steelman.defendant.length).toBeLessThanOrEqual(VERDICT_LIMITS.steelman);
+      expect(raw.decidingFactor.length).toBeLessThanOrEqual(VERDICT_LIMITS.decidingFactor);
+      expect(raw.holding.length).toBeLessThanOrEqual(VERDICT_LIMITS.holding);
+      expect(raw.goingForward.length).toBeLessThanOrEqual(VERDICT_LIMITS.goingForward);
+      for (const k of raw.considerations) expect(WEIGHTS).toContain(k.weight);
+
+      const v = finalizeVerdict(raw);
+      const norm = (t: string) => t.replace(/\s+/g, " ").trim();
+      expect(v.holding).toBe(norm(raw.holding));
+      expect(v.steelman).toEqual({ plaintiff: norm(raw.steelman.plaintiff), defendant: norm(raw.steelman.defendant) });
+      expect(v.considerations.map((k) => k.weight)).toEqual(raw.considerations.map((k) => k.weight));
+    });
+
+    it("holding names the winner and a decisive consideration favors the winner", () => {
+      const winners = new Set<string>();
+      for (const judge of JUDGE_IDS) {
+        for (let i = 0; i < 24; i++) {
+          const c: CaseInput = { ...input, judge, dispute: `Dispute number ${i}` };
+          const raw = mockModelVerdict(c);
+          winners.add(raw.winner);
+          expect(raw.considerations.some((k) => k.weight === "decisive")).toBe(true);
+          if (raw.winner === "both_guilty") continue;
+          const name = raw.winner === "plaintiff" ? c.plaintiff.name : c.defendant.name;
+          const loser = raw.winner === "plaintiff" ? c.defendant.name : c.plaintiff.name;
+          expect(raw.holding).toContain(name);
+          expect(raw.holding).not.toContain(loser);
+          expect(raw.considerations.some((k) => k.weight === "decisive" && k.favors === raw.winner)).toBe(true);
+          expect(raw.considerations.some((k) => k.weight === "decisive" && k.favors !== raw.winner && k.favors !== "neither")).toBe(false);
+        }
+      }
+      // The sample is large enough to exercise every outcome.
+      expect([...winners].sort()).toEqual(["both_guilty", "defendant", "plaintiff"]);
+    });
+
     it("[ooj] has empty deliberation fields", () => {
       const raw = mockModelVerdict({ ...input, dispute: "Something serious [ooj]" });
       expect(raw.considerations).toEqual([]);
       expect(raw.monologue).toEqual([]);
       expect(raw.biasDisclosure).toBe("");
+      expect(raw.question).toBe("");
+      expect(raw.holding).toBe("");
+      expect(raw.steelman).toEqual({ plaintiff: "", defendant: "" });
     });
   });
 });

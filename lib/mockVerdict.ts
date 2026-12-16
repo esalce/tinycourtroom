@@ -74,9 +74,13 @@ export function mockModelVerdict(input: CaseInput): ModelVerdict {
       outOfJurisdiction: true,
       jurisdictionNote:
         "This sounds like it might be more than a petty dispute, and you deserve real support. Please talk with someone you trust or a qualified professional.",
+      question: "",
+      steelman: { plaintiff: "", defendant: "" },
       considerations: [],
+      decidingFactor: "",
       biasDisclosure: "",
       winner: "both_guilty",
+      holding: "",
       monologue: [],
       headline: "",
       findingsOfFact: [],
@@ -84,6 +88,7 @@ export function mockModelVerdict(input: CaseInput): ModelVerdict {
       citedPrecedent: "",
       order: "",
       sentence: "",
+      goingForward: "",
       dissent: "",
     };
   }
@@ -102,19 +107,29 @@ export function mockModelVerdict(input: CaseInput): ModelVerdict {
     60,
   );
 
+  const topic = input.dispute.toLowerCase().replace(/[.?!]+$/, "");
   const favorW = winner === "defendant" ? "defendant" : "plaintiff";
   const favorL = favorW === "plaintiff" ? "defendant" : "plaintiff";
   const considerations: ModelVerdict["considerations"] = [
     {
       point: "What the dispute is really about",
-      analysis: pad(`At bottom, this is a question of ${input.dispute.toLowerCase().replace(/[.?!]+$/, "")}, and nothing grander, however grandly it was argued.`, 280),
+      analysis: pad(`At bottom, this is a question of ${topic}, and nothing grander, however grandly it was argued.`, 280),
       favors: "neither",
+      weight: "minor",
     },
-    {
-      point: `The strength of ${w}'s account`,
-      analysis: pad(`${w} offered specifics where ${l} offered confidence. Specifics weigh more in this Court.`, 280),
-      favors: winner === "both_guilty" ? "neither" : favorW,
-    },
+    winner === "both_guilty"
+      ? {
+          point: "Shared fault",
+          analysis: pad(`Each side broke the same basic expectation of fair dealing. Neither account is cleaner than the other, so neither can claim the high ground.`, 280),
+          favors: "neither",
+          weight: "decisive",
+        }
+      : {
+          point: `The strength of ${w}'s account`,
+          analysis: pad(`${w} offered specifics where ${l} offered confidence. Under the ordinary norm that the more concrete account wins, specifics weigh more.`, 280),
+          favors: favorW,
+          weight: "decisive",
+        },
     {
       point: flavor.lens,
       analysis: pad(
@@ -124,20 +139,39 @@ export function mockModelVerdict(input: CaseInput): ModelVerdict {
         280,
       ),
       favors: winner === "both_guilty" ? "neither" : favorW,
+      weight: "significant",
     },
   ];
   if (winner !== "both_guilty") {
     considerations.splice(2, 0, {
       point: `${l}'s best argument`,
-      analysis: pad(`In fairness, ${l} raised a point the Court took seriously, before it collapsed under its own weight.`, 280),
+      analysis: pad(`In fairness, ${l} raised a point the Court took seriously, but it rests on an expectation ${w} never agreed to.`, 280),
       favors: favorL,
+      weight: "significant",
     });
   }
 
   return {
     outOfJurisdiction: false,
     jurisdictionNote: "",
+    question: clampText(`Whether, in the matter of ${topic}, either party broke a fair expectation of the other.`, 160),
+    steelman: {
+      plaintiff: pad(clampText(`${p} argues, fairly, that "${input.plaintiff.argument}"`, 200), 260),
+      defendant: pad(clampText(`${d} answers, fairly, that "${input.defendant.argument}"`, 200), 260),
+    },
     considerations,
+    decidingFactor: pad(
+      winner === "both_guilty"
+        ? "Each party broke the same basic expectation of the other, so fault is shared evenly."
+        : `${w}'s account is the more specific one, and nothing in ${l}'s story shows an agreement to the contrary.`,
+      260,
+    ),
+    holding: pad(
+      winner === "both_guilty"
+        ? "Both parties lose: each acted unfairly, and neither may claim the high ground."
+        : `${w} wins: the more specific, better-supported account carries the day.`,
+      220,
+    ),
     biasDisclosure: pad(flavor.bias, 260),
     winner,
     monologue: flavor.monologue(p, d).map((line) => clampText(line, 130)),
@@ -161,6 +195,7 @@ export function mockModelVerdict(input: CaseInput): ModelVerdict {
       400,
     ),
     sentence: pad(`${l} shall make ${w} a cup of tea or comparable beverage before sundown.`, 240),
+    goingForward: pad("Next time, say the rule out loud before it matters, and agree on it then.", 240),
     dissent: pad(flavor.dissent, 200),
   };
 }

@@ -122,7 +122,15 @@ export const VERDICT_LIMITS = {
   monologueLine: 130,
   maxConsiderations: 4,
   maxMonologue: 3,
+  question: 160,
+  holding: 220,
+  steelman: 260,
+  decidingFactor: 260,
+  goingForward: 240,
 } as const;
+
+export const WEIGHTS = ["decisive", "significant", "minor"] as const;
+export type Weight = (typeof WEIGHTS)[number];
 
 export const FAVORS = ["plaintiff", "defendant", "neither"] as const;
 export type Favors = (typeof FAVORS)[number];
@@ -143,23 +151,39 @@ export const ModelVerdictSchema = z.object({
     .describe(
       "Only when outOfJurisdiction is true: a brief, kind, plain-language message (no jokes) suggesting real help. Otherwise an empty string.",
     ),
+  question: z
+    .string()
+    .describe("The question presented: the precise thing the Court must decide, in one plain sentence. Empty if out of jurisdiction."),
+  steelman: z
+    .object({
+      plaintiff: z.string().describe("The plaintiff's strongest argument, stated fairly, in one sentence."),
+      defendant: z.string().describe("The defendant's strongest argument, stated fairly, in one sentence."),
+    })
+    .describe("Each side's best case, in good faith, before you judge it."),
   considerations: z
     .array(
       z.object({
         point: z.string().describe("A 3 to 8 word label for this consideration."),
         analysis: z
           .string()
-          .describe("One or two sentences of reasoning in your voice, using specifics from the arguments."),
+          .describe("One or two sentences of real reasoning in your voice: the norm or fact at stake and why it cuts this way."),
         favors: z.enum(FAVORS).describe("Which side this consideration favors."),
+        weight: z.enum(WEIGHTS).describe("How much this consideration matters to the outcome."),
       }),
     )
     .describe("Your deliberation: 2 to 4 distinct considerations, weighed before you decide. Empty if out of jurisdiction."),
+  decidingFactor: z
+    .string()
+    .describe("The single consideration that settled the case, and why, in one sentence. Empty if out of jurisdiction."),
   biasDisclosure: z
     .string()
-    .describe("First person, one or two sentences: which of your personal biases came into play and how. Empty if out of jurisdiction."),
+    .describe("First person, one or two sentences: which personal bias was in play and whether it affected the outcome. Empty if out of jurisdiction."),
   winner: z
     .enum(WINNERS)
     .describe('Who prevails, following from the considerations. Use "both_guilty" only when both sides are truly indefensible.'),
+  holding: z
+    .string()
+    .describe("The bottom line in plain English: who wins and the core reason, one sentence. Empty if out of jurisdiction."),
   monologue: z
     .array(z.string())
     .describe(
@@ -189,6 +213,9 @@ export const ModelVerdictSchema = z.object({
   sentence: z
     .string()
     .describe("A harmless, cheap penalty that can be completed today. One sentence."),
+  goingForward: z
+    .string()
+    .describe("A practical rule both parties should follow from now on so this does not happen again. One sentence."),
   dissent: z.string().describe("One line of dissent from a tiny juror, signed with their species."),
 });
 
@@ -198,17 +225,25 @@ export type ModelVerdict = z.infer<typeof ModelVerdictSchema>;
 export const VerdictSchema = z.object({
   outOfJurisdiction: z.boolean(),
   jurisdictionNote: z.string().max(VERDICT_LIMITS.jurisdictionNote),
+  question: z.string().max(VERDICT_LIMITS.question),
+  steelman: z.object({
+    plaintiff: z.string().max(VERDICT_LIMITS.steelman),
+    defendant: z.string().max(VERDICT_LIMITS.steelman),
+  }),
   considerations: z
     .array(
       z.object({
         point: z.string().max(VERDICT_LIMITS.point),
         analysis: z.string().max(VERDICT_LIMITS.analysis),
         favors: z.enum(FAVORS),
+        weight: z.enum(WEIGHTS),
       }),
     )
     .max(VERDICT_LIMITS.maxConsiderations),
+  decidingFactor: z.string().max(VERDICT_LIMITS.decidingFactor),
   biasDisclosure: z.string().max(VERDICT_LIMITS.biasDisclosure),
   winner: z.enum(WINNERS),
+  holding: z.string().max(VERDICT_LIMITS.holding),
   monologue: z.array(z.string().max(VERDICT_LIMITS.monologueLine)).max(VERDICT_LIMITS.maxMonologue),
   headline: z.string().max(VERDICT_LIMITS.headline),
   findingsOfFact: z.array(z.string().max(VERDICT_LIMITS.finding)).length(3),
@@ -216,6 +251,7 @@ export const VerdictSchema = z.object({
   citedPrecedent: z.string().max(VERDICT_LIMITS.citedPrecedent),
   order: z.string().max(VERDICT_LIMITS.order),
   sentence: z.string().max(VERDICT_LIMITS.sentence),
+  goingForward: z.string().max(VERDICT_LIMITS.goingForward),
   dissent: z.string().max(VERDICT_LIMITS.dissent),
 });
 
@@ -249,9 +285,13 @@ export function finalizeVerdict(raw: ModelVerdict): Verdict {
     return {
       outOfJurisdiction: true,
       jurisdictionNote: note || DEFAULT_JURISDICTION_NOTE,
+      question: "",
+      steelman: { plaintiff: "", defendant: "" },
       considerations: [],
+      decidingFactor: "",
       biasDisclosure: "",
       winner: "both_guilty",
+      holding: "",
       monologue: [],
       headline: "",
       findingsOfFact: ["", "", ""],
@@ -259,6 +299,7 @@ export function finalizeVerdict(raw: ModelVerdict): Verdict {
       citedPrecedent: "",
       order: "",
       sentence: "",
+      goingForward: "",
       dissent: "",
     };
   }
@@ -275,6 +316,7 @@ export function finalizeVerdict(raw: ModelVerdict): Verdict {
       point: clampText(String(c?.point ?? ""), VERDICT_LIMITS.point),
       analysis: clampText(String(c?.analysis ?? ""), VERDICT_LIMITS.analysis),
       favors: FAVORS.includes(c?.favors) ? c.favors : ("neither" as const),
+      weight: WEIGHTS.includes(c?.weight) ? c.weight : ("significant" as const),
     }))
     .filter((c) => c.point && c.analysis)
     .slice(0, VERDICT_LIMITS.maxConsiderations);
@@ -298,9 +340,16 @@ export function finalizeVerdict(raw: ModelVerdict): Verdict {
   const verdict: Verdict = {
     outOfJurisdiction: false,
     jurisdictionNote: "",
+    question: clampText(raw.question ?? "", VERDICT_LIMITS.question),
+    steelman: {
+      plaintiff: clampText(raw.steelman?.plaintiff ?? "", VERDICT_LIMITS.steelman),
+      defendant: clampText(raw.steelman?.defendant ?? "", VERDICT_LIMITS.steelman),
+    },
     considerations,
+    decidingFactor: clampText(raw.decidingFactor ?? "", VERDICT_LIMITS.decidingFactor),
     biasDisclosure: clampText(raw.biasDisclosure ?? "", VERDICT_LIMITS.biasDisclosure),
     winner: raw.winner,
+    holding: clampText(raw.holding ?? "", VERDICT_LIMITS.holding),
     monologue,
     headline: clampText(raw.headline ?? "", VERDICT_LIMITS.headline),
     findingsOfFact: findings.slice(0, 3),
@@ -308,10 +357,11 @@ export function finalizeVerdict(raw: ModelVerdict): Verdict {
     citedPrecedent: clampText(raw.citedPrecedent ?? "", VERDICT_LIMITS.citedPrecedent),
     order,
     sentence: clampText(raw.sentence ?? "", VERDICT_LIMITS.sentence),
+    goingForward: clampText(raw.goingForward ?? "", VERDICT_LIMITS.goingForward),
     dissent: clampText(raw.dissent ?? "", VERDICT_LIMITS.dissent),
   };
 
-  for (const key of ["headline", "conclusion", "order", "sentence"] as const) {
+  for (const key of ["holding", "headline", "conclusion", "order", "sentence"] as const) {
     if (!verdict[key]) throw new VerdictFormatError(`The ruling is missing its ${key}.`);
   }
   if (!WINNERS.includes(verdict.winner)) {
