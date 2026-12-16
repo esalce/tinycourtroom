@@ -6,7 +6,7 @@ import { CaseForm } from "./CaseForm";
 import { SceneControls } from "./SceneControls";
 import { TitleScreen, type Screen } from "./TitleScreen";
 import { VerdictLayer } from "./VerdictLayer";
-import { fitStage, LAYOUTS, type Orientation, type Rect } from "./layout";
+import { fitStage, LAYOUTS, shouldRefit, type Orientation, type Rect } from "./layout";
 import { useCourtDirector } from "@/animations/useCourtDirector";
 import { caseReducer, createCaseMeta, initialCaseState } from "@/lib/caseMachine";
 import { pickSample } from "@/lib/sampleCases";
@@ -114,6 +114,15 @@ export function ErrorDialog({ judgeName, error, errorCode, retryAfterSec, style,
   );
 }
 
+/** A text field has focus on a touch screen, so an on-screen keyboard is likely open. */
+function typingOnTouch(): boolean {
+  const el = document.activeElement;
+  const text =
+    el instanceof HTMLTextAreaElement ||
+    (el instanceof HTMLInputElement && !["radio", "checkbox", "button", "submit", "reset", "range", "color", "file"].includes(el.type));
+  return text && window.matchMedia("(pointer: coarse)").matches;
+}
+
 export function Courtroom() {
   const [state, dispatch] = useReducer(caseReducer, initialCaseState);
   // `cramped`: even at its smallest scale the stage is larger than the space for it (zoomed-in
@@ -152,9 +161,12 @@ export function Courtroom() {
   }, []);
 
   /* ---------- fit the stage to the viewport ---------- */
+  const fittedWidth = useRef<number | null>(null);
   useLayoutEffect(() => {
     const measure = () => {
       const vw = document.documentElement.clientWidth;
+      if (!shouldRefit(typingOnTouch(), fittedWidth.current, vw)) return;
+      fittedWidth.current = vw;
       const vh = window.visualViewport?.height ?? window.innerHeight;
       const header = rootRef.current?.querySelector("header")?.offsetHeight ?? 52;
       const w = vw - 16;
@@ -169,10 +181,20 @@ export function Courtroom() {
     if (header) ro?.observe(header);
     window.addEventListener("resize", measure);
     window.visualViewport?.addEventListener("resize", measure);
+    // Leaving a field (keyboard closed, or focus moved on): re-fit to whatever
+    // space there is now. Moving to the next field keeps the keyboard and the fit.
+    let refit: ReturnType<typeof setTimeout> | undefined;
+    const afterTyping = () => {
+      clearTimeout(refit);
+      refit = setTimeout(measure, 80);
+    };
+    document.addEventListener("focusout", afterTyping);
     return () => {
       ro?.disconnect();
+      clearTimeout(refit);
       window.removeEventListener("resize", measure);
       window.visualViewport?.removeEventListener("resize", measure);
+      document.removeEventListener("focusout", afterTyping);
     };
   }, []);
 

@@ -105,6 +105,18 @@ export const LAYOUTS: Record<Orientation, SceneLayout> = {
   },
 };
 
+/**
+ * Whether a resize should re-fit the stage. While someone types on a touch
+ * screen, the on-screen keyboard shrinks only the visible height; re-fitting
+ * then would shrink the courtroom, and on a phone flip it to the landscape
+ * layout, mid-sentence. So the fit is kept while typing, and the browser
+ * scrolls to the field instead. A change of width (the phone was turned) still
+ * re-fits, and so does the first fit.
+ */
+export function shouldRefit(typingOnTouch: boolean, fittedWidth: number | null, width: number): boolean {
+  return !typingOnTouch || fittedWidth === null || fittedWidth !== width;
+}
+
 /** Pick orientation and the largest scale that fits, so the stage fills the screen. */
 export function fitStage(availW: number, availH: number): { orientation: Orientation; scale: number } {
   const orientation: Orientation = availW >= availH ? "landscape" : "portrait";
