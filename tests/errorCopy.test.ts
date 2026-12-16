@@ -157,7 +157,7 @@ describe("the error dialog grows to fit its text", () => {
     const src = readFileSync("components/Courtroom.tsx", "utf8");
     const block = /\{state\.phase === "ERROR" && \(\s*<ErrorDialog\b([\s\S]*?)\/>\s*\)\}/.exec(src)?.[1] ?? "";
     expect(block).toContain("style={errorDialogStyle}");
-    expect(block).toContain("compact={compactError || fit.cramped}");
+    expect(block).toMatch(/compact=\{(compactError \|\| fit\.cramped|fit\.cramped \|\| compactError)\}/);
     expect(block).toContain("pinned={fit.cramped}");
     expect(block).toContain("headingRef={errorHeadingRef}");
     expect(block).toContain("error={state.error}");
@@ -193,6 +193,15 @@ describe("the rendered error dialog", () => {
     expect(tag).toContain('style="position:absolute"');
     expect(tag).toContain('data-compact="true"');
     expect(tag).toContain('data-pinned="true"');
+  });
+
+  it.each([
+    [true, false],
+    [false, true],
+  ])("sets each flag from its own prop (compact %s, pinned %s)", (compact, pinned) => {
+    const tag = openTag(render({ compact, pinned }));
+    expect(tag.includes('data-compact="true"')).toBe(compact);
+    expect(tag.includes('data-pinned="true"')).toBe(pinned);
   });
 
   it("leaves the flags off when not compact or pinned", () => {
