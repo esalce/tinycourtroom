@@ -7,7 +7,8 @@
  *   may always use the in-memory rate limit.
  * - Live verdicts need ANTHROPIC_API_KEY.
  * - Live verdicts in production need the shared (Upstash) rate limit, with
- *   both variables set. Missing or partial settings fail closed, unless
+ *   URL and token set as one pair: UPSTASH_REDIS_REST_* or Vercel's
+ *   KV_REST_API_* (never mixed; the read-only token is not used). Missing or partial settings fail closed, unless
  *   TINYCOURT_ALLOW_MEMORY_RATE_LIMIT=true opts in to the per-instance
  *   memory limit (for a private `next start` on your own machine).
  * - The opt-in is ignored on a hosted platform (Vercel sets VERCEL on every
@@ -20,6 +21,11 @@
 export type Env = Record<string, string | undefined>;
 
 export const UPSTASH_VARS = ["UPSTASH_REDIS_REST_URL", "UPSTASH_REDIS_REST_TOKEN"] as const;
+/** The names Vercel's Upstash (KV) integration sets. The read-only token is never used. */
+export const KV_VARS = ["KV_REST_API_URL", "KV_REST_API_TOKEN"] as const;
+/** A URL and token are only used together from the same pair, never mixed. The first complete pair wins. */
+export const REDIS_PAIRS = [UPSTASH_VARS, KV_VARS] as const;
+const NEEDS = `${UPSTASH_VARS.join(" and ")}, or ${KV_VARS.join(" and ")}`;
 export const MEMORY_OPT_IN = "TINYCOURT_ALLOW_MEMORY_RATE_LIMIT";
 
 const isSet = (v: string | undefined) => typeof v === "string" && v.trim() !== "";
@@ -46,10 +52,14 @@ export type RateLimitPlan =
   | { kind: "unavailable"; missing: string[]; optInIgnored: string | null };
 
 export function planRateLimit(env: Env): RateLimitPlan {
-  const missing = UPSTASH_VARS.filter((name) => !isSet(env[name]));
-  if (missing.length === 0) {
-    return { kind: "upstash", url: env.UPSTASH_REDIS_REST_URL!.trim(), token: env.UPSTASH_REDIS_REST_TOKEN!.trim() };
+  const complete = REDIS_PAIRS.find((pair) => pair.every((name) => isSet(env[name])));
+  if (complete) {
+    const [urlVar, tokenVar] = complete;
+    return { kind: "upstash", url: env[urlVar]!.trim(), token: env[tokenVar]!.trim() };
   }
+  // Report against the pair that was started, so a half-set pair names what it lacks.
+  const pair = REDIS_PAIRS.find((p) => p.some((name) => isSet(env[name]))) ?? UPSTASH_VARS;
+  const missing = pair.filter((name) => !isSet(env[name]));
   const production = env.NODE_ENV === "production";
   const live = !isPracticeMode(env);
   if (production && live && !memoryOptInAccepted(env)) {
@@ -57,12 +67,12 @@ export function planRateLimit(env: Env): RateLimitPlan {
     return { kind: "unavailable", missing, optInIgnored: env[MEMORY_OPT_IN] === "true" ? platform : null };
   }
 
-  const partial = missing.length < UPSTASH_VARS.length;
-  const setName = UPSTASH_VARS.find((name) => !missing.includes(name));
+  const partial = missing.length < pair.length;
+  const setName = pair.find((name) => !missing.includes(name));
   const warning = partial
     ? `${missing.join(" and ")} is not set, so ${setName} is ignored: using a per-instance in-memory rate limit.`
     : production
-      ? `${UPSTASH_VARS.join(" and ")} are not set: using a per-instance in-memory rate limit.`
+      ? `No shared rate limit is set (${NEEDS}): using a per-instance in-memory rate limit.`
       : null;
   return { kind: "memory", warning };
 }
@@ -96,8 +106,10 @@ export function checkServerConfig(env: Env): ConfigProblem | null {
       log:
         `Refusing live verdicts in production: the shared rate limit is not configured (missing ${plan.missing.join(" and ")}). ` +
         (plan.optInIgnored
-          ? `${MEMORY_OPT_IN} is ignored on ${plan.optInIgnored}: hosted live traffic needs ${UPSTASH_VARS.join(" and ")}, or set MOCK_VERDICT=true for practice mode.`
-          : `Set both ${UPSTASH_VARS.join(" and ")}, or set ${MEMORY_OPT_IN}=true for a private run on your own machine.`),
+          ? `${MEMORY_OPT_IN} is ignored on ${plan.optInIgnored}: hosted live traffic needs ${NEEDS}; or set MOCK_VERDICT=true for practice mode.`
+          : hostedPlatform(env)
+            ? `Hosted live traffic needs ${NEEDS}; or set MOCK_VERDICT=true for practice mode.`
+            : `Set ${NEEDS}; or set ${MEMORY_OPT_IN}=true for a private run on your own machine.`),
     };
   }
   return null;

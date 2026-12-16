@@ -113,6 +113,20 @@ describe("an unreachable Upstash, with the real client", () => {
     expect(d.getVerdict).not.toHaveBeenCalled();
   });
 
+  it("the KV_REST_API_* names from Vercel's integration reach the real Upstash client", async () => {
+    vi.resetModules();
+    const { getRateLimiter } = await import("@/lib/rateLimit");
+    const limiter = getRateLimiter({
+      NODE_ENV: "production",
+      VERCEL: "1",
+      VERCEL_ENV: "production",
+      ANTHROPIC_API_KEY: "k",
+      KV_REST_API_URL: url(hanging),
+      KV_REST_API_TOKEN: "token",
+    });
+    await expect(limiter.limit("ip")).rejects.toThrow(/did not answer in time/);
+  }, 15_000);
+
   it("with Upstash configured, an outage never falls back to the memory limit, even with the opt-in set", async () => {
     vi.resetModules();
     const { getRateLimiter } = await import("@/lib/rateLimit");

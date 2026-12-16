@@ -63,7 +63,8 @@ describe("planRateLimit", () => {
     const plan = planRateLimit({ NODE_ENV: "production", MOCK_VERDICT: "true" });
     expect(plan).toEqual({
       kind: "memory",
-      warning: "UPSTASH_REDIS_REST_URL and UPSTASH_REDIS_REST_TOKEN are not set: using a per-instance in-memory rate limit.",
+      warning:
+        "No shared rate limit is set (UPSTASH_REDIS_REST_URL and UPSTASH_REDIS_REST_TOKEN, or KV_REST_API_URL and KV_REST_API_TOKEN): using a per-instance in-memory rate limit.",
     });
   });
 
@@ -167,7 +168,83 @@ describe("the memory opt-in on a hosted platform", () => {
   });
 
   it("logs nothing about the opt-in when it was not set", () => {
-    expect(checkServerConfig(onVercel("preview"))!.log).not.toContain(MEMORY_OPT_IN + " is ignored");
+    const log = checkServerConfig(onVercel("preview"))!.log;
+    expect(log).not.toContain(MEMORY_OPT_IN);
+    expect(log).toContain("Hosted live traffic needs");
+    expect(log).toContain("MOCK_VERDICT=true");
+  });
+});
+
+describe("Vercel's Upstash integration names (KV_REST_API_*)", () => {
+  const kv = { KV_REST_API_URL: URL, KV_REST_API_TOKEN: TOKEN };
+
+  it("a complete KV pair is used for the shared limit", () => {
+    expect(planRateLimit(prodLive({ KV_REST_API_URL: ` ${URL} `, KV_REST_API_TOKEN: TOKEN }))).toEqual({
+      kind: "upstash",
+      url: URL,
+      token: TOKEN,
+    });
+    expect(checkServerConfig(prodLive(kv))).toBeNull();
+    expect(checkServerConfig(prodLive({ VERCEL: "1", VERCEL_ENV: "production", ...kv }))).toBeNull();
+  });
+
+  it("the UPSTASH_REDIS_REST_* pair wins when both pairs are complete", () => {
+    const plan = planRateLimit(prodLive({ ...full, KV_REST_API_URL: "https://other.upstash.io", KV_REST_API_TOKEN: "other" }));
+    expect(plan).toEqual({ kind: "upstash", url: URL, token: TOKEN });
+  });
+
+  it("a complete KV pair is used when the UPSTASH pair is only half set", () => {
+    expect(planRateLimit(prodLive({ UPSTASH_REDIS_REST_URL: "https://other.upstash.io", ...kv }))).toEqual({
+      kind: "upstash",
+      url: URL,
+      token: TOKEN,
+    });
+  });
+
+  it.each([
+    ["only the KV URL", { KV_REST_API_URL: URL }, ["KV_REST_API_TOKEN"]],
+    ["only the KV token", { KV_REST_API_TOKEN: TOKEN }, ["KV_REST_API_URL"]],
+    ["the KV URL with only the read-only token", { KV_REST_API_URL: URL, KV_REST_API_READ_ONLY_TOKEN: TOKEN }, ["KV_REST_API_TOKEN"]],
+    ["only the read-only token", { KV_REST_API_READ_ONLY_TOKEN: TOKEN }, ["UPSTASH_REDIS_REST_URL", "UPSTASH_REDIS_REST_TOKEN"]],
+    ["an UPSTASH URL with a KV token (pairs are never mixed)", { UPSTASH_REDIS_REST_URL: URL, KV_REST_API_TOKEN: TOKEN }, ["UPSTASH_REDIS_REST_TOKEN"]],
+    ["a KV URL with an UPSTASH token (pairs are never mixed)", { KV_REST_API_URL: URL, UPSTASH_REDIS_REST_TOKEN: TOKEN }, ["UPSTASH_REDIS_REST_URL"]],
+  ])("%s fails closed for production live traffic", (_label, vars, missing) => {
+    expect(planRateLimit(prodLive(vars))).toEqual({ kind: "unavailable", missing, optInIgnored: null });
+    const problem = checkServerConfig(prodLive(vars))!;
+    expect(problem.status).toBe(503);
+    expect(problem.log).toContain("KV_REST_API_URL and KV_REST_API_TOKEN");
+    noSecrets(problem.log);
+    noSecrets(problem.message);
+  });
+
+  it("a half-set KV pair in development warns and names the KV variables", () => {
+    const plan = planRateLimit({ NODE_ENV: "development", KV_REST_API_URL: URL });
+    expect(plan.kind).toBe("memory");
+    const { warning } = plan as { warning: string };
+    expect(warning).toBe(
+      "KV_REST_API_TOKEN is not set, so KV_REST_API_URL is ignored: using a per-instance in-memory rate limit.",
+    );
+    noSecrets(warning);
+  });
+});
+
+describe("Vercel Preview kept practice-only, with no store connected", () => {
+  const preview: Env = { NODE_ENV: "production", VERCEL: "1", VERCEL_ENV: "preview" };
+
+  it("practice mode is served with the memory limit and no key", () => {
+    const env = { ...preview, MOCK_VERDICT: "true" };
+    expect(checkServerConfig(env)).toBeNull();
+    expect(planRateLimit(env).kind).toBe("memory");
+  });
+
+  it("live traffic fails closed, with or without the key, and with the memory opt-in", () => {
+    expect(checkServerConfig(preview)).toMatchObject({ status: 500 });
+    expect(checkServerConfig({ ...preview, ANTHROPIC_API_KEY: KEY })).toMatchObject({ status: 503 });
+    expect(checkServerConfig({ ...preview, ANTHROPIC_API_KEY: KEY, [MEMORY_OPT_IN]: "true" })).toMatchObject({ status: 503 });
+  });
+
+  it.each(["false", "TRUE", "1", ""])("MOCK_VERDICT=%j is not practice mode, so a live preview still fails closed", (value) => {
+    expect(checkServerConfig({ ...preview, ANTHROPIC_API_KEY: KEY, MOCK_VERDICT: value })).toMatchObject({ status: 503 });
   });
 });
 

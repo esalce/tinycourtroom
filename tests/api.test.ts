@@ -234,6 +234,31 @@ describe("handleVerdictRequest: configuration is checked before the rate limit",
     expect((await handleVerdictRequest(post(JSON.stringify(input)), d)).status).toBe(429);
   });
 
+  describe("Vercel Preview with no store connected, through the real limiter", () => {
+    const preview: Env = { NODE_ENV: "production", VERCEL: "1", VERCEL_ENV: "preview" };
+    const run = async (env: Env, cases: number) => {
+      vi.resetModules();
+      const { getRateLimiter: freshLimiter } = await import("@/lib/rateLimit");
+      const limiter = { limit: (key: string) => freshLimiter(env).limit(key) };
+      const d = deps({ limiter, checkConfig: () => checkServerConfig(env) });
+      const statuses: number[] = [];
+      for (let i = 0; i < cases; i++) statuses.push((await handleVerdictRequest(post(JSON.stringify(input)), d)).status);
+      return { statuses, d };
+    };
+
+    it("practice mode is served, and the memory limit still caps it at 10 an hour", async () => {
+      const { statuses } = await run({ ...preview, MOCK_VERDICT: "true" }, CASES_PER_HOUR + 1);
+      expect(statuses).toEqual([...Array(CASES_PER_HOUR).fill(200), 429]);
+    });
+
+    it("live traffic fails closed with no verdict, even with the memory opt-in", async () => {
+      const env = { ...preview, ANTHROPIC_API_KEY: "sk-ant-api03-SECRET", TINYCOURT_ALLOW_MEMORY_RATE_LIMIT: "true" };
+      const { statuses, d } = await run(env, 3);
+      expect(statuses).toEqual([503, 503, 503]);
+      expect(d.getVerdict).not.toHaveBeenCalled();
+    });
+  });
+
   it("practice mode in production is served with no key and no Upstash", async () => {
     const limit = vi.fn(allow.limit);
     const d = deps({ limiter: { limit }, checkConfig: misconfigured({ NODE_ENV: "production", MOCK_VERDICT: "true" }) });
