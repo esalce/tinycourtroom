@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import { OG_IMAGE, SITE_DESCRIPTION, SITE_NAME, SITE_URL } from "@/lib/site";
 import { Old_Standard_TT, Pixelify_Sans, Press_Start_2P, UnifrakturCook } from "next/font/google";
 import "./globals.css";
 
@@ -28,9 +29,25 @@ const oldStandard = Old_Standard_TT({
 });
 
 export const metadata: Metadata = {
-  title: "Tiny Courtroom",
-  description:
-    "Two people plead their petty argument. A tiny animal judge slams the gavel and issues an absurdly official ruling.",
+  metadataBase: new URL(SITE_URL),
+  title: SITE_NAME,
+  description: SITE_DESCRIPTION,
+  alternates: { canonical: "/" },
+  openGraph: {
+    type: "website",
+    url: "/",
+    siteName: SITE_NAME,
+    title: SITE_NAME,
+    description: SITE_DESCRIPTION,
+    locale: "en_US",
+    images: [OG_IMAGE],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: SITE_NAME,
+    description: SITE_DESCRIPTION,
+    images: [OG_IMAGE],
+  },
 };
 
 export const viewport: Viewport = {
