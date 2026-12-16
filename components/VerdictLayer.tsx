@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useRef, useState, type Ref } from "react";
+import { useEffect, useId, useRef, useState, type Ref } from "react";
 import { VerdictDocument } from "./VerdictDocument";
+import { SharePanel } from "./SharePanel";
 import type { CaseMeta } from "@/lib/caseMachine";
 import type { CaseInput, Verdict } from "@/lib/schema";
 import { getJudge } from "@/lib/judges";
@@ -22,6 +23,8 @@ export function VerdictLayer({ verdict, filed, meta, headingRef, onReplay, onNew
   const [busy, setBusy] = useState<"save" | "share" | null>(null);
   const [shareable, setShareable] = useState(false);
   const [notice, setNotice] = useState("");
+  const [shareOpen, setShareOpen] = useState(false);
+  const sharePanelId = useId();
 
   useEffect(() => setShareable(canShareFiles()), []);
 
@@ -90,11 +93,16 @@ export function VerdictLayer({ verdict, filed, meta, headingRef, onReplay, onNew
         <button type="button" className="pixel-btn" data-variant="primary" onClick={save} disabled={!!busy}>
           {busy === "save" ? "Saving…" : "Save the ruling"}
         </button>
-        {shareable && (
-          <button type="button" className="pixel-btn" onClick={share} disabled={!!busy}>
-            {busy === "share" ? "Preparing…" : "Share"}
-          </button>
-        )}
+        <button
+          type="button"
+          className="pixel-btn"
+          aria-expanded={shareOpen}
+          aria-controls={sharePanelId}
+          onClick={() => setShareOpen((o) => !o)}
+          disabled={!!busy}
+        >
+          Share
+        </button>
         <button type="button" className="pixel-btn" onClick={onReplay} disabled={!!busy}>
           Replay the trial
         </button>
@@ -102,6 +110,15 @@ export function VerdictLayer({ verdict, filed, meta, headingRef, onReplay, onNew
           New case
         </button>
       </div>
+      {shareOpen && (
+        <SharePanel
+          id={sharePanelId}
+          headline={verdict.headline}
+          canShareImage={shareable}
+          onShareImage={share}
+          busy={busy === "share"}
+        />
+      )}
       <p className={styles.docNotice} role="status">
         {notice}
       </p>
