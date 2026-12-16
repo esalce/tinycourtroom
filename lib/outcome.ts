@@ -282,9 +282,13 @@ function clauseContradicts(text: string, masked: string, spans: PartySpan[], [a,
   if (!cites.length) return readClause(text, masked, spans, [a, b], winner);
   let outer = masked;
   for (const [x, y] of cites) outer = outer.slice(0, x) + "X".repeat(y - x) + outer.slice(y);
-  const outside = spans.filter((s) => !cites.some(([x, y]) => x <= s.start && s.end <= y));
+  const inside = (s: PartySpan) => cites.some(([x, y]) => x <= s.start && s.end <= y);
+  const outside = spans.filter((s) => !inside(s));
+  // A pronoun outside may refer to someone the citation names ("(see Bob) and he is innocent"),
+  // as it could if the citation were not there: then the clause is not about the plaintiff alone.
+  const citedOther = spans.some((s) => inside(s) && s.role !== "P") && UNNAMED.test(outer.slice(a, b));
   return (
-    readClause(text, outer, outside, [a, b], winner) ||
+    readClause(text, outer, outside, [a, b], winner, citedOther) ||
     cites.some(([x, y]) => readClause(text, masked, spans, [x + 1, y - 1], winner))
   );
 }
@@ -306,9 +310,16 @@ const UNNAMED = /\b(?:he|she|they|him|her|them|his|hers|their|theirs|the\s+(?:ma
  */
 function detached(read: string, spans: PartySpan[], a: number, at: number): boolean {
   let from = -1;
+  let ellipsis = false;
   // Search the whole clause: a boundary straight before the phrase needs the phrase as its lookahead.
-  for (const m of read.slice(a).matchAll(MAYBE_END)) if (a + m.index + m[0].length <= at) from = a + m.index + m[0].length;
+  for (const m of read.slice(a).matchAll(MAYBE_END)) {
+    if (a + m.index + m[0].length > at) continue;
+    from = a + m.index + m[0].length;
+    ellipsis = m[0].startsWith("...");
+  }
   if (from < 0) return false;
+  // Straight after three full stops, with nothing between, the phrase has no subject: "Alice waited... not guilty".
+  if (ellipsis && from === at) return true;
   if (spans.some((s) => s.role === "P" && s.start >= from && s.end <= at)) return false;
   const seg = read.slice(from, at);
   if (UNNAMED.test(seg)) return true;
@@ -316,16 +327,18 @@ function detached(read: string, spans: PartySpan[], a: number, at: number): bool
   return !!first && !/^X+$/.test(first) && !CONTINUES_TIME.test(first);
 }
 
-function readClause(text: string, masked: string, allSpans: PartySpan[], [a, b]: Range, winner: Winner): boolean {
+function readClause(text: string, masked: string, allSpans: PartySpan[], [a, b]: Range, winner: Winner, namesOther = false): boolean {
   const words = usedAsWords(text, masked, allSpans, [a, b]);
   const spans = allSpans.filter((s) => !words.has(s));
   let read = masked;
   for (const s of words) read = read.slice(0, s.start) + text.slice(s.start, s.end) + read.slice(s.end);
   const roles = new Set(spans.filter((s) => s.start < b && a < s.end).map((s) => s.role));
   // A clause about the plaintiff alone: names the plaintiff and not the defendant (or a shared name).
-  const exempt = winner !== "both_guilty" && roles.has("P") && !roles.has("D") && !roles.has("X");
+  const exempt = winner !== "both_guilty" && !namesOther && roles.has("P") && !roles.has("D") && !roles.has("X");
   const clause = read.slice(a, b);
-  const blank = (m: string) => "X".repeat(m.length); // same length, so positions stay those of `read`
+  // Spaces of the same length: positions stay those of `read`, and the words either side read as
+  // they did with the phrase gone on 2c30b38 ("guilty innocent pleasure" is still a guilty pleasure).
+  const blank = (m: string) => " ".repeat(m.length);
   // Whole-group statements first, then remove them so their words are not read twice.
   const groupGuilty = new RegExp(NOBODY_INNOCENT.source, "i").test(clause);
   const groupNotGuilty = new RegExp(NOBODY_GUILTY.source, "i").test(clause);

@@ -467,6 +467,12 @@ describe("a party named inside a bracketed citation is cited, not described", ()
     ["Alice is not guilty (see Bob) and Bob is not guilty either.", "plaintiff", true],
     ["Alice is not guilty (seeing Bob).", "plaintiff", true], // "seeing" is not a citation
     ["Alice is not guilty (Bob, see above).", "plaintiff", true], // must start with the signal
+    // A pronoun outside may mean the party the citation names, as on 2c30b38 (review of de7bc7b).
+    ["Alice is not guilty (see Bob) and he is innocent.", "plaintiff", true],
+    ["Alice is not guilty (see the defendant) and he is innocent.", "plaintiff", true],
+    ["Alice is guilty of nagging (see Bob) and he is guilty too.", "defendant", true],
+    // Citing only the plaintiff names no one else.
+    ["Alice is not guilty (see Alice's notes) and he is innocent.", "plaintiff", false],
   ] as const)("%j with %s winning -> %s", (text, winner, contradicts) => {
     expect(contradictsWinner(text, winner, AB)).toBe(contradicts);
   });
@@ -527,6 +533,14 @@ describe("a guilt phrase after a possible sentence end is not covered by the pla
     ["Alice waited\u2026 she is not guilty.", "plaintiff", false],
     ["Alice waited\u2026 and is not guilty.", "plaintiff", false],
     ["Alice waited... and she is not guilty.", "plaintiff", true],
+    // Straight after three full stops the phrase has no subject, as after one ("Alice waited. not guilty.").
+    ["Alice waited... not guilty.", "plaintiff", true],
+    ["Alice waited...not guilty.", "plaintiff", true],
+    ["Alice waited. not guilty.", "plaintiff", true],
+    ["Alice nagged... guilty.", "defendant", true],
+    // Converse: words between keep it attached; other abbreviation dots are not an ellipsis.
+    ["Alice is innocent, i.e. not guilty.", "plaintiff", false],
+    ["Alice left at 2 a.m. not guilty.", "plaintiff", false],
   ] as const)("%j with %s winning -> %s", (text, winner, contradicts) => {
     expect(contradictsWinner(text, winner, AB)).toBe(contradicts);
   });
@@ -536,6 +550,25 @@ describe("a guilt phrase after a possible sentence end is not covered by the pla
     expect(consistentSentences("Alice wins.He is not guilty. Pay up.", "plaintiff", AB, "F")).toBe("Alice wins. Pay up.");
     const kept = "Alice is not guilty.Bob is guilty.";
     expect(consistentSentences(kept, "plaintiff", AB, "F")).toBe(kept);
+  });
+});
+
+describe("a removed phrase leaves the words either side as they were (spaces, as on 2c30b38)", () => {
+  it.each([
+    // [text, winner, contradicts]: "innocent" is removed before guilt is read; what is left is still a guilty pleasure.
+    ["Dumplings are Bob's guilty innocent pleasure.", "defendant", false],
+    ["Dumplings are Bob's guilty pleasure.", "defendant", false],
+    // Converse: the removed phrase itself still counts, and a plain guilty still reads as guilty.
+    ["Dumplings are Bob's guilty innocent pleasure.", "plaintiff", true],
+    ["Bob is guilty, not innocent.", "defendant", true],
+    ["Bob is not guilty pleasure-wise but guilty.", "defendant", true],
+  ] as const)("%j with %s winning -> %s", (text, winner, contradicts) => {
+    expect(contradictsWinner(text, winner, AB)).toBe(contradicts);
+  });
+
+  it("the written opinion keeps such a sentence exactly", () => {
+    const text = "Dumplings are Bob's guilty innocent pleasure. Pay up.";
+    expect(consistentSentences(text, "defendant", AB, "F")).toBe(text);
   });
 });
 
@@ -801,6 +834,16 @@ describe("heuristic limits (pinned so they are known, not fixed)", () => {
   // Known limitations of this check, written as the CORRECT expectation and skipped, so a future fix only removes
   // `.skip`. The title gives what happens today on this tree and on 2c30b38. Nothing asserts the wrong output.
   const KNOWN: { title: string; actual: () => unknown; expected: unknown }[] = [
+    {
+      title: '"Alice is not guilty (see Bob) and she is innocent." (plaintiff wins): expected false if "she" is Alice; actual true here and on 2c30b38 (a pronoun is not matched to a person, so one beside a cited defendant is flagged)',
+      actual: () => contradictsWinner("Alice is not guilty (see Bob) and she is innocent.", "plaintiff", AB),
+      expected: false,
+    },
+    {
+      title: '"Alice waited\u2026 not guilty." (plaintiff wins): expected true, as with "..."; actual false here and on 2c30b38 (the single ellipsis character is not a possible sentence end; see below)',
+      actual: () => contradictsWinner("Alice waited\u2026 not guilty.", "plaintiff", AB),
+      expected: true,
+    },
     {
       title: '"Alice left at 2 a.m. Today she is not guilty." (plaintiff wins): expected false if "she" is Alice; actual true here and on 2c30b38 (ambiguous pronoun, flagged by the err-towards-yes policy)',
       actual: () => contradictsWinner("Alice left at 2 a.m. Today she is not guilty.", "plaintiff", AB),
