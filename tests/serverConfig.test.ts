@@ -228,6 +228,62 @@ describe("Vercel's Upstash integration names (KV_REST_API_*)", () => {
   });
 });
 
+describe("on Vercel, NODE_ENV cannot relax the shared limit", () => {
+  const vercel = (over: Env): Env => ({ VERCEL: "1", VERCEL_ENV: "production", ...over });
+
+  it.each([["development"], ["test"], [""], [undefined]])(
+    "live traffic with NODE_ENV=%j and no store fails closed",
+    (NODE_ENV) => {
+      const env = vercel({ NODE_ENV, ANTHROPIC_API_KEY: KEY });
+      expect(planRateLimit(env)).toEqual({
+        kind: "unavailable",
+        missing: ["UPSTASH_REDIS_REST_URL", "UPSTASH_REDIS_REST_TOKEN"],
+        optInIgnored: null,
+      });
+      const problem = checkServerConfig(env)!;
+      expect(problem.status).toBe(503);
+      expect(problem.log).toContain("Hosted live traffic needs");
+      expect(problem.log).not.toContain(MEMORY_OPT_IN);
+      noSecrets(problem.log);
+    },
+  );
+
+  it("the memory opt-in is still ignored there", () => {
+    const env = vercel({ NODE_ENV: "development", ANTHROPIC_API_KEY: KEY, [MEMORY_OPT_IN]: "true" });
+    expect(planRateLimit(env)).toMatchObject({ kind: "unavailable", optInIgnored: "Vercel" });
+  });
+
+  it("a half-set pair fails closed there too, naming what is missing", () => {
+    const env = vercel({ NODE_ENV: "development", ANTHROPIC_API_KEY: KEY, KV_REST_API_URL: URL });
+    expect(planRateLimit(env)).toEqual({ kind: "unavailable", missing: ["KV_REST_API_TOKEN"], optInIgnored: null });
+  });
+
+  it("a complete pair is used whatever NODE_ENV says", () => {
+    const env = vercel({ NODE_ENV: "development", ANTHROPIC_API_KEY: KEY, KV_REST_API_URL: URL, KV_REST_API_TOKEN: TOKEN });
+    expect(planRateLimit(env)).toEqual({ kind: "upstash", url: URL, token: TOKEN });
+    expect(checkServerConfig(env)).toBeNull();
+  });
+
+  it("practice mode still runs on the memory limit, with the production warning", () => {
+    const env = vercel({ NODE_ENV: "development", MOCK_VERDICT: "true" });
+    expect(checkServerConfig(env)).toBeNull();
+    const plan = planRateLimit(env);
+    expect(plan.kind).toBe("memory");
+    expect((plan as { warning: string }).warning).toContain("No shared rate limit is set");
+  });
+
+  it("local development without VERCEL is unchanged: live traffic uses the memory limit quietly", () => {
+    const env: Env = { NODE_ENV: "development", ANTHROPIC_API_KEY: KEY };
+    expect(planRateLimit(env)).toEqual({ kind: "memory", warning: null });
+    expect(checkServerConfig(env)).toBeNull();
+  });
+
+  it("a blank VERCEL is not a hosted platform", () => {
+    expect(hostedPlatform({ VERCEL: "  " })).toBeNull();
+    expect(planRateLimit({ VERCEL: "  ", NODE_ENV: "development", ANTHROPIC_API_KEY: KEY }).kind).toBe("memory");
+  });
+});
+
 describe("Vercel Preview kept practice-only, with no store connected", () => {
   const preview: Env = { NODE_ENV: "production", VERCEL: "1", VERCEL_ENV: "preview" };
 

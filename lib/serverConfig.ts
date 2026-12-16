@@ -13,7 +13,8 @@
  *   memory limit (for a private `next start` on your own machine).
  * - The opt-in is ignored on a hosted platform (Vercel sets VERCEL on every
  *   deployment, preview or production), so copying it into hosted settings
- *   cannot bypass the shared limit. Hosted live traffic needs Upstash.
+ *   cannot bypass the shared limit. Hosted live traffic needs Upstash, and
+ *   counts as production even if NODE_ENV is set to something else.
  *
  * Messages and logs name variables, never their values.
  */
@@ -60,7 +61,9 @@ export function planRateLimit(env: Env): RateLimitPlan {
   // Report against the pair that was started, so a half-set pair names what it lacks.
   const pair = REDIS_PAIRS.find((p) => p.some((name) => isSet(env[name]))) ?? UPSTASH_VARS;
   const missing = pair.filter((name) => !isSet(env[name]));
-  const production = env.NODE_ENV === "production";
+  // A hosted deployment is treated as production whatever NODE_ENV says, so a
+  // NODE_ENV override in the platform's settings cannot relax the shared limit.
+  const production = env.NODE_ENV === "production" || hostedPlatform(env) !== null;
   const live = !isPracticeMode(env);
   if (production && live && !memoryOptInAccepted(env)) {
     const platform = hostedPlatform(env);

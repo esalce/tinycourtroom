@@ -251,6 +251,18 @@ describe("handleVerdictRequest: configuration is checked before the rate limit",
       expect(statuses).toEqual([...Array(CASES_PER_HOUR).fill(200), 429]);
     });
 
+    it("live traffic fails closed even if NODE_ENV says development", async () => {
+      const env = { ...preview, NODE_ENV: "development", ANTHROPIC_API_KEY: "sk-ant-api03-SECRET" };
+      const { statuses, d } = await run(env, 3);
+      expect(statuses).toEqual([503, 503, 503]);
+      expect(d.getVerdict).not.toHaveBeenCalled();
+    });
+
+    it("practice still works if NODE_ENV says development", async () => {
+      const { statuses } = await run({ ...preview, NODE_ENV: "development", MOCK_VERDICT: "true" }, 2);
+      expect(statuses).toEqual([200, 200]);
+    });
+
     it("live traffic fails closed with no verdict, even with the memory opt-in", async () => {
       const env = { ...preview, ANTHROPIC_API_KEY: "sk-ant-api03-SECRET", TINYCOURT_ALLOW_MEMORY_RATE_LIMIT: "true" };
       const { statuses, d } = await run(env, 3);
@@ -288,6 +300,14 @@ describe("handleVerdictRequest: configuration is checked before the rate limit",
 });
 
 describe("getRateLimiter", () => {
+  it("refuses a memory limiter on Vercel for live traffic, whatever NODE_ENV says", async () => {
+    vi.resetModules();
+    const { getRateLimiter: fresh } = await import("@/lib/rateLimit");
+    expect(() => fresh({ VERCEL: "1", NODE_ENV: "development", ANTHROPIC_API_KEY: "k" })).toThrow(
+      /missing UPSTASH_REDIS_REST_URL and UPSTASH_REDIS_REST_TOKEN/,
+    );
+  });
+
   it("refuses to build a limiter for live production traffic without Upstash, instead of quietly using memory", () => {
     expect(() => getRateLimiter({ NODE_ENV: "production", ANTHROPIC_API_KEY: "k" })).toThrow(
       /missing UPSTASH_REDIS_REST_URL and UPSTASH_REDIS_REST_TOKEN/,
