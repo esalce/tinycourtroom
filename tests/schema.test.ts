@@ -4,6 +4,7 @@ import {
   EMPTY_DRAFT,
   LIMITS,
   FAVORS,
+  ModelVerdictSchema,
   VERDICT_LIMITS,
   WEIGHTS,
   VerdictFormatError,
@@ -19,6 +20,7 @@ import { SAMPLE_CASES } from "@/lib/sampleCases";
 import { JUDGE_IDS } from "@/lib/judges";
 import { CODES, type Matrix } from "@/sprites/palette";
 import * as chars from "@/sprites/characters";
+it("requires attributed model findings", () => { expect(ModelVerdictSchema.shape.findingsOfFact.description).toContain("Attribute each"); });
 
 const good: FormDraft = {
   dispute: "Who ate the last dumpling",

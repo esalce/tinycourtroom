@@ -52,6 +52,7 @@ describe("buildAgentSystemPrompt", () => {
     for (const bias of a.biases) expect(prompt).toContain(bias);
     for (const rule of RULES_OF_REASONING) expect(prompt).toContain(rule);
     for (const rule of RULES_OF_CONDUCT) expect(prompt).toContain(rule);
+    expect(prompt).toContain("Do not present disputed claims as established.");
     expect(prompt).toContain(COURT_PREMISE);
     expect(prompt).toContain(MONOLOGUE_RULES);
     expect(prompt).toContain(LENGTH_LIMITS);

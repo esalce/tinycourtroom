@@ -213,7 +213,7 @@ export const ModelVerdictSchema = z.object({
   findingsOfFact: z
     .array(z.string())
     .describe(
-      "Exactly 3 findings of fact, one sentence each, each using specific details from the arguments.",
+      "Exactly 3 findings of fact, one sentence each, each using specific details from the arguments. Attribute each to the party who stated it or plainly admitted it. Do not invent events or present disputed claims or inferences as established facts.",
     ),
   conclusion: z
     .string()

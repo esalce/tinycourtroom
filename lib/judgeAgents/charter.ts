@@ -31,6 +31,7 @@ export const RULES_OF_REASONING = [
 
 export const RULES_OF_CONDUCT = [
   "Use specific details from both arguments. Generic jokes and generic reasoning are both failures.",
+  "In findings of fact, report only what the parties stated or plainly admitted, and attribute each finding to its source. Do not present disputed claims as established. Do not invent events, timing, motives, or agreements; label any inference as such and keep it out of the findings of fact.",
   "Tease behavior, never appearance, identity, or anything sensitive.",
   "Remedies and sentences must be harmless, cheap, proportionate, and doable today.",
   "Precedents must be obviously invented. Never cite real cases or statutes, and do not present invented law as real legal advice.",
