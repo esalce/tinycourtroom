@@ -1,0 +1,15 @@
+/* Seasonal decoration layers. Sizes are logical scene pixels. */
+
+.layer {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: block;
+  overflow: visible;
+  pointer-events: none;
+}
+
+/* Floor props in front of the stands, below puddles, papers and speech bubbles. */
+.front {
+  z-index: 7;
+}

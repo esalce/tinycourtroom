@@ -84,8 +84,9 @@ export function plaintiffBeat(env: AnimEnv): gsap.core.Timeline {
   const p = one(q, '[data-a="plaintiff"]');
   const body = p.querySelector('[data-a="body"]');
   const tl = gsap.timeline();
-  tl.set(p, { x: offstageX(env, "plaintiff") })
-    .to(p, { x: 8, duration: 0.42, ease: "steps(6)" })
+  // allRise already walked the plaintiff offstage. A .set() here would record the
+  // offstage position and restore it when the trial is reverted, stranding them.
+  tl.to(p, { x: 8, duration: 0.42, ease: "steps(6)" })
     .call(() => dust(env, L.plaintiff.x + 16, L.plaintiffStand.y - 2, 1))
     .call(env.sfx, ["whoosh"])
     .to(body, { rotation: -10, duration: 0.08, ease: "steps(1)", yoyo: true, repeat: 1 })

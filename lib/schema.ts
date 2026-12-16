@@ -116,7 +116,16 @@ export const VERDICT_LIMITS = {
   sentence: 240,
   dissent: 200,
   jurisdictionNote: 600,
+  point: 70,
+  analysis: 280,
+  biasDisclosure: 260,
+  monologueLine: 130,
+  maxConsiderations: 4,
+  maxMonologue: 3,
 } as const;
+
+export const FAVORS = ["plaintiff", "defendant", "neither"] as const;
+export type Favors = (typeof FAVORS)[number];
 
 /**
  * The shape we ask the model for. Limits live in descriptions, not in the
@@ -134,9 +143,28 @@ export const ModelVerdictSchema = z.object({
     .describe(
       "Only when outOfJurisdiction is true: a brief, kind, plain-language message (no jokes) suggesting real help. Otherwise an empty string.",
     ),
+  considerations: z
+    .array(
+      z.object({
+        point: z.string().describe("A 3 to 8 word label for this consideration."),
+        analysis: z
+          .string()
+          .describe("One or two sentences of reasoning in your voice, using specifics from the arguments."),
+        favors: z.enum(FAVORS).describe("Which side this consideration favors."),
+      }),
+    )
+    .describe("Your deliberation: 2 to 4 distinct considerations, weighed before you decide. Empty if out of jurisdiction."),
+  biasDisclosure: z
+    .string()
+    .describe("First person, one or two sentences: which of your personal biases came into play and how. Empty if out of jurisdiction."),
   winner: z
     .enum(WINNERS)
-    .describe('Who prevails. Use "both_guilty" only when both sides are truly indefensible.'),
+    .describe('Who prevails, following from the considerations. Use "both_guilty" only when both sides are truly indefensible.'),
+  monologue: z
+    .array(z.string())
+    .describe(
+      "2 or 3 short lines (110 characters each at most) you say aloud from the bench BEFORE announcing the outcome. Explain your reasoning in character. Never name the winner. Empty if out of jurisdiction.",
+    ),
   headline: z
     .string()
     .describe("A grave, punchy headline for the ruling. 60 characters at most."),
@@ -170,7 +198,18 @@ export type ModelVerdict = z.infer<typeof ModelVerdictSchema>;
 export const VerdictSchema = z.object({
   outOfJurisdiction: z.boolean(),
   jurisdictionNote: z.string().max(VERDICT_LIMITS.jurisdictionNote),
+  considerations: z
+    .array(
+      z.object({
+        point: z.string().max(VERDICT_LIMITS.point),
+        analysis: z.string().max(VERDICT_LIMITS.analysis),
+        favors: z.enum(FAVORS),
+      }),
+    )
+    .max(VERDICT_LIMITS.maxConsiderations),
+  biasDisclosure: z.string().max(VERDICT_LIMITS.biasDisclosure),
   winner: z.enum(WINNERS),
+  monologue: z.array(z.string().max(VERDICT_LIMITS.monologueLine)).max(VERDICT_LIMITS.maxMonologue),
   headline: z.string().max(VERDICT_LIMITS.headline),
   findingsOfFact: z.array(z.string().max(VERDICT_LIMITS.finding)).length(3),
   conclusion: z.string().max(VERDICT_LIMITS.conclusion),
@@ -210,7 +249,10 @@ export function finalizeVerdict(raw: ModelVerdict): Verdict {
     return {
       outOfJurisdiction: true,
       jurisdictionNote: note || DEFAULT_JURISDICTION_NOTE,
+      considerations: [],
+      biasDisclosure: "",
       winner: "both_guilty",
+      monologue: [],
       headline: "",
       findingsOfFact: ["", "", ""],
       conclusion: "",
@@ -228,6 +270,26 @@ export function finalizeVerdict(raw: ModelVerdict): Verdict {
     throw new VerdictFormatError(`Expected 3 findings of fact, got ${findings.length}.`);
   }
 
+  const considerations = (raw.considerations ?? [])
+    .map((c) => ({
+      point: clampText(String(c?.point ?? ""), VERDICT_LIMITS.point),
+      analysis: clampText(String(c?.analysis ?? ""), VERDICT_LIMITS.analysis),
+      favors: FAVORS.includes(c?.favors) ? c.favors : ("neither" as const),
+    }))
+    .filter((c) => c.point && c.analysis)
+    .slice(0, VERDICT_LIMITS.maxConsiderations);
+  if (considerations.length < 2) {
+    throw new VerdictFormatError(`Expected at least 2 considerations, got ${considerations.length}.`);
+  }
+
+  const monologue = (raw.monologue ?? [])
+    .map((l) => clampText(String(l), VERDICT_LIMITS.monologueLine))
+    .filter(Boolean)
+    .slice(0, VERDICT_LIMITS.maxMonologue);
+  if (monologue.length < 1) {
+    throw new VerdictFormatError("The judge said nothing from the bench.");
+  }
+
   const order = clampText(
     (raw.order ?? "").replace(/^\s*it is hereby ordered,?\s*(that\s+)?/i, ""),
     VERDICT_LIMITS.order,
@@ -236,7 +298,10 @@ export function finalizeVerdict(raw: ModelVerdict): Verdict {
   const verdict: Verdict = {
     outOfJurisdiction: false,
     jurisdictionNote: "",
+    considerations,
+    biasDisclosure: clampText(raw.biasDisclosure ?? "", VERDICT_LIMITS.biasDisclosure),
     winner: raw.winner,
+    monologue,
     headline: clampText(raw.headline ?? "", VERDICT_LIMITS.headline),
     findingsOfFact: findings.slice(0, 3),
     conclusion: clampText(raw.conclusion ?? "", VERDICT_LIMITS.conclusion),

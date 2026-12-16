@@ -269,3 +269,60 @@
     width: 100%;
   }
 }
+
+/* ---------- reasoning ---------- */
+
+.remarks {
+  margin: 0;
+  padding: 0.2em 0 0.2em 0.9em;
+  border-left: 3px solid var(--ink);
+  font-style: italic;
+}
+.remarks p {
+  margin: 0 0 0.25em;
+}
+.reasons {
+  margin: 0;
+  padding-left: 1.4em;
+}
+.reasons li + li {
+  margin-top: 0.55em;
+}
+.reasonHead {
+  margin: 0;
+}
+.reasonPoint {
+  font-weight: 700;
+}
+.favors {
+  display: inline-block;
+  padding: 0 0.4em;
+  font-size: 0.78em;
+  font-style: normal;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--ink);
+  background: #e9dfc7;
+  box-shadow: 0 0 0 1px var(--ink);
+  white-space: nowrap;
+}
+.favors[data-favors="plaintiff"] {
+  background: var(--pink);
+}
+.favors[data-favors="defendant"] {
+  background: var(--mint);
+}
+.reasonBody {
+  margin: 0.15em 0 0;
+}
+.disclosure {
+  margin: 0.8em 0 0;
+  padding: 0.45em 0.6em;
+  font-size: 0.92em;
+  background: #f6e9c8;
+  box-shadow: inset 0 0 0 1px var(--ink);
+}
+.disclosureLabel {
+  font-style: italic;
+  font-weight: 700;
+}

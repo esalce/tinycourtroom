@@ -164,11 +164,14 @@ export function Courtroom() {
         const v = state.verdict;
         if (!v || !state.filed) return "";
         if (v.outOfJurisdiction) return "The court cannot rule on this matter. A note from the judge is shown.";
+        const f = state.filed;
         const who =
           v.winner === "both_guilty"
             ? "Both parties are found guilty."
-            : `Judgment for ${v.winner === "plaintiff" ? state.filed.plaintiff.name : state.filed.defendant.name}.`;
-        return `Ruling issued. ${who} ${v.headline}`;
+            : v.winner === "plaintiff"
+              ? `${f.defendant.name} is found guilty. Judgment for ${f.plaintiff.name}.`
+              : `${f.plaintiff.name} is found guilty. Judgment for ${f.defendant.name}.`;
+        return `${getJudge(judgeId).name} addresses the court: ${v.monologue.join(" ")} ${who} ${v.headline}`;
       }
       case "ERROR":
         return "The judge fell asleep. Your case is saved. You can retry.";
@@ -239,7 +242,7 @@ export function Courtroom() {
               plaintiffSpeech={state.filed?.plaintiff.argument ?? ""}
               defendantSpeech={state.filed?.defendant.argument ?? ""}
             />
-            <SceneFx layout={layout} />
+            <SceneFx layout={layout} judgeName={getJudge(judgeId).name} monologue={state.verdict?.monologue ?? []} />
           </div>
 
           {state.phase === "FILING" && screen && (

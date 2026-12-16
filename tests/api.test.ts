@@ -11,7 +11,9 @@ import {
   type VerdictClient,
 } from "@/lib/verdictService";
 import { CASES_PER_HOUR, clientIp, createMemoryLimiter, type RateLimiter } from "@/lib/rateLimit";
-import { VerdictSchema, type CaseInput, type ModelVerdict, type Verdict } from "@/lib/schema";
+import { mockModelVerdict } from "@/lib/mockVerdict";
+import { JUDGE_IDS } from "@/lib/judges";
+import { VERDICT_LIMITS, VerdictSchema, finalizeVerdict, type CaseInput, type ModelVerdict, type Verdict } from "@/lib/schema";
 
 const input: CaseInput = {
   dispute: "Who ate the last dumpling",
@@ -23,7 +25,13 @@ const input: CaseInput = {
 const modelVerdict: ModelVerdict = {
   outOfJurisdiction: false,
   jurisdictionNote: "",
+  considerations: [
+    { point: "The Doctrine of First Claim", analysis: "Eddie paid, but never claimed the dumpling aloud.", favors: "defendant" },
+    { point: "Forty minutes unclaimed", analysis: "By the customs of the Pond, forty minutes is abandonment.", favors: "defendant" },
+  ],
+  biasDisclosure: "I revere whoever honored the old ways of the shared fridge.",
   winner: "defendant",
+  monologue: ["The Pond has weighed the dumpling.", "And so, the Court finds..."],
   headline: "Pond Sides With Sam",
   findingsOfFact: ["One.", "Two.", "Three."],
   conclusion: "Forty minutes is an eternity in the Pond.",
@@ -368,5 +376,71 @@ describe("mockVerdict", () => {
         expect(VerdictSchema.safeParse(v).success).toBe(true);
       }
     }
+  });
+
+  describe("mockModelVerdict", () => {
+    const disputes = [input.dispute, "A very long matter [long]"];
+    const longNames: CaseInput = {
+      ...input,
+      plaintiff: { ...input.plaintiff, name: "P".repeat(24) },
+      defendant: { ...input.defendant, name: "D".repeat(24) },
+    };
+    const cases = JUDGE_IDS.flatMap((judge) =>
+      disputes.flatMap((dispute) => [
+        [judge, dispute, { ...input, judge, dispute }] as const,
+        [judge, dispute + " (long names)", { ...longNames, judge, dispute }] as const,
+      ]),
+    );
+
+    it.each(cases)("%s / %s: deliberation fields pass finalizeVerdict within limits", (_j, _d, c) => {
+      const raw = mockModelVerdict(c);
+      expect(raw.considerations.length).toBeGreaterThanOrEqual(3);
+      expect(raw.considerations.length).toBeLessThanOrEqual(4);
+      expect(raw.monologue).toHaveLength(3);
+      expect(raw.biasDisclosure.length).toBeGreaterThan(0);
+
+      // The raw mock already respects the app's limits, so finalize changes nothing for these fields.
+      for (const k of raw.considerations) {
+        expect(k.point.length).toBeLessThanOrEqual(VERDICT_LIMITS.point);
+        expect(k.analysis.length).toBeLessThanOrEqual(VERDICT_LIMITS.analysis);
+      }
+      expect(raw.biasDisclosure.length).toBeLessThanOrEqual(VERDICT_LIMITS.biasDisclosure);
+      for (const line of raw.monologue) expect(line.length).toBeLessThanOrEqual(VERDICT_LIMITS.monologueLine);
+
+      const v = finalizeVerdict(raw);
+      expect(VerdictSchema.safeParse(v).success).toBe(true);
+      // [long] padding can end in a space, which finalize trims; otherwise nothing changes.
+      const norm = (t: string) => t.replace(/\s+/g, " ").trim();
+      expect(v.considerations).toEqual(
+        raw.considerations.map((k) => ({ ...k, point: norm(k.point), analysis: norm(k.analysis) })),
+      );
+      expect(v.monologue).toEqual(raw.monologue.map(norm));
+      expect(v.biasDisclosure).toBe(norm(raw.biasDisclosure));
+    });
+
+    it.each(cases)("%s / %s: the last monologue line does not announce the outcome", (_j, _d, c) => {
+      const last = mockModelVerdict(c).monologue.at(-1)!;
+      expect(last).not.toMatch(/guilty/i);
+      expect(last).not.toMatch(/judgment for/i);
+    });
+
+    it("considerations favor the winner when there is one", () => {
+      for (const judge of JUDGE_IDS) {
+        for (let i = 0; i < 12; i++) {
+          const raw = mockModelVerdict({ ...input, judge, dispute: `Dispute number ${i}` });
+          if (raw.winner === "both_guilty") continue;
+          const tally = raw.considerations.filter((k) => k.favors === raw.winner).length;
+          const other = raw.considerations.filter((k) => k.favors !== raw.winner && k.favors !== "neither").length;
+          expect(tally).toBeGreaterThan(other);
+        }
+      }
+    });
+
+    it("[ooj] has empty deliberation fields", () => {
+      const raw = mockModelVerdict({ ...input, dispute: "Something serious [ooj]" });
+      expect(raw.considerations).toEqual([]);
+      expect(raw.monologue).toEqual([]);
+      expect(raw.biasDisclosure).toBe("");
+    });
   });
 });

@@ -42,3 +42,30 @@ export function SpeechBubble({ rect, side, speaker, text, anim, layout }: Props)
     </div>
   );
 }
+
+/** The judge's monologue: one bubble over the bench, one line shown at a time. */
+export function JudgeBubble({ layout, speaker, lines }: { layout: SceneLayout; speaker: string; lines: string[] }) {
+  const rect = layout.bubbleJ;
+  const tailX = Math.min(Math.max(layout.judge.x + 24 - rect.x, 10), rect.w - 18);
+  const judgeBelow = layout.judge.y > rect.y;
+  return (
+    <div
+      className={styles.bubble}
+      data-a="bubbleJ"
+      data-side="judge"
+      style={{ left: rect.x, top: rect.y, width: rect.w, minHeight: rect.h, zIndex: 31 }}
+      aria-hidden="true"
+    >
+      <div className={styles.bubbleSpeaker}>{speaker}</div>
+      <div className={styles.monoLines}>
+        {lines.map((line, i) => (
+          // Keyed by content so React never reuses a node SplitText has rewritten.
+          <p key={`${i}:${line}`} className={styles.bubbleText} data-a="monoLine">
+            {line}
+          </p>
+        ))}
+      </div>
+      <span className={judgeBelow ? styles.tailDown : styles.tailUp} style={{ left: tailX }} />
+    </div>
+  );
+}

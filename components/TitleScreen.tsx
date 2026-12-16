@@ -76,7 +76,7 @@ export function TitleScreen({ screen, themeId, onTheme, onStart, onHowTo, onBack
                     const j = getJudge(id);
                     return (
                       <li key={id}>
-                        <b>{j.name}</b> ({j.species.toLowerCase()}): {j.blurb}
+                        <b>{j.name}</b>, {j.role} ({j.species.toLowerCase()}): {j.blurb}
                       </li>
                     );
                   })}
@@ -97,7 +97,7 @@ export function TitleScreen({ screen, themeId, onTheme, onStart, onHowTo, onBack
               <Icon><PixelSprite matrix={GAVEL} px={3} /></Icon>
               <div>
                 <h3>Hear the verdict</h3>
-                <p>The gavel falls and an official ruling is entered. Save it, share it, replay the trial, or file a new case.</p>
+                <p>The judge explains their reasoning from the bench, then the gavel falls and someone is found guilty. The written ruling shows every consideration, and any bias the judge admits to. Save it, share it, or replay the trial.</p>
               </div>
             </li>
           </ol>

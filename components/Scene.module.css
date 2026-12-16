@@ -459,3 +459,15 @@
   pointer-events: none;
   z-index: 12;
 }
+
+.bubble[data-side="judge"] .bubbleSpeaker {
+  background: var(--gold);
+}
+.monoLines {
+  display: grid;
+}
+/* Every line shares one cell; the monologue beat shows one at a time. */
+.monoLines > p {
+  grid-area: 1 / 1;
+  opacity: 0;
+}

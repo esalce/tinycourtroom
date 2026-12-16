@@ -1,6 +1,8 @@
 import { PixelSprite } from "./PixelSprite";
 import { CHAR_PX, JUROR_OFFSETS, type Rect } from "./layout";
 import { JURORS } from "@/sprites/characters";
+import { JUROR_BEANIE, JUROR_CROWN, JUROR_SANTA, JUROR_SHADES, SEASON_COLORS, SHADES_COLORS } from "@/sprites/seasonal";
+import type { ThemeId } from "@/lib/themes";
 import { PALETTE } from "@/sprites/palette";
 import { useTheme } from "./ThemeContext";
 import styles from "./Scene.module.css";
@@ -8,7 +10,7 @@ import styles from "./Scene.module.css";
 const SHIRTS = [PALETTE.gold, PALETTE.pink, PALETTE.mint, PALETTE.red, PALETTE.cream, PALETTE.woodLight];
 
 export function JuryBox({ box }: { box: Rect }) {
-  const room = useTheme().room;
+  const { room, id: themeId } = useTheme();
   const seats = [
     ...JUROR_OFFSETS.back.map((dx) => ({ x: box.x + dx, y: box.y - 30 })),
     ...JUROR_OFFSETS.front.map((dx) => ({ x: box.x + dx, y: box.y - 16 })),
@@ -38,7 +40,14 @@ export function JuryBox({ box }: { box: Rect }) {
             style={{ left: seat.x, top: seat.y, zIndex: i < 3 ? 1 : 3 }}
           >
             <div className={styles.jurorBody} style={{ background: SHIRTS[i] }} />
-            <PixelSprite matrix={juror.matrix} px={CHAR_PX} anim="jurorHead" className={styles.jurorHead} />
+            <div
+              className={styles.jurorHead}
+              data-a="jurorHead"
+              style={{ position: "absolute", left: 0, top: 0, width: juror.matrix[0].length * CHAR_PX, height: juror.matrix.length * CHAR_PX }}
+            >
+              <PixelSprite matrix={juror.matrix} px={CHAR_PX} />
+              <JurorAccessory theme={themeId} juror={juror.name} />
+            </div>
             <div className={styles.whisper} data-a="whisper">
               <span data-a="whisperText">···</span>
             </div>
@@ -57,6 +66,35 @@ export function JuryBox({ box }: { box: Rect }) {
       </svg>
     </>
   );
+}
+
+/** Where each juror's head starts (top row) and where its eyes are, in sprite pixels. */
+const JUROR_HEADS: Record<string, { top: number; eyes: number }> = {
+  bunny: { top: 3, eyes: 5 },
+  duck: { top: 0, eyes: 3 },
+  mouse: { top: 2, eyes: 4 },
+  bear: { top: 1, eyes: 3 },
+  pig: { top: 1, eyes: 3 },
+  chick: { top: 0, eyes: 3 },
+};
+
+/** Seasonal hat or glasses for a juror, inside the head wrapper so it tilts with whispers. */
+function JurorAccessory({ theme, juror }: { theme: ThemeId; juror: string }) {
+  const head = JUROR_HEADS[juror] ?? { top: 0, eyes: 3 };
+  const P = CHAR_PX;
+  switch (theme) {
+    case "winter":
+      return <PixelSprite matrix={JUROR_SANTA} px={P} colors={SEASON_COLORS} y={(head.top - 5) * P} data-acc="hat" />;
+    case "spring":
+      return <PixelSprite matrix={JUROR_CROWN} px={P} colors={SEASON_COLORS} y={(head.top - 1) * P} data-acc="hat" />;
+    case "autumn":
+      return <PixelSprite matrix={JUROR_BEANIE} px={P} colors={SEASON_COLORS} y={(head.top - 5) * P} data-acc="hat" />;
+    case "summer":
+    case "disco":
+      return <PixelSprite matrix={JUROR_SHADES} px={P} colors={SHADES_COLORS[theme]} y={(head.eyes - 1) * P} data-acc="shades" />;
+    default:
+      return null;
+  }
 }
 
 /** A wood panel with stepped corners, a highlight ledge and inset panels. */

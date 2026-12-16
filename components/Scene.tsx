@@ -1,7 +1,7 @@
 import { PixelSprite } from "./PixelSprite";
 import { Gavel, JudgeFigure, Litigant } from "./Character";
 import { JuryBox, WoodPanel } from "./JuryBox";
-import { SpeechBubble } from "./SpeechBubble";
+import { JudgeBubble, SpeechBubble } from "./SpeechBubble";
 import type { SceneLayout } from "./layout";
 import { CLOUD, PAPER, PUDDLE } from "@/sprites/characters";
 import { PALETTE } from "@/sprites/palette";
@@ -93,9 +93,10 @@ export function Scene({ layout: L, judge, plaintiffName, defendantName, plaintif
 }
 
 /** Overlay effects that must sit above the shaking world (dim, flash, banners). */
-export function SceneFx({ layout: L }: { layout: SceneLayout }) {
+export function SceneFx({ layout: L, judgeName, monologue }: { layout: SceneLayout; judgeName: string; monologue: string[] }) {
   return (
     <>
+      <JudgeBubble layout={L} speaker={judgeName} lines={monologue} />
       <div
         className={styles.foldDialog}
         data-a="foldDialog"

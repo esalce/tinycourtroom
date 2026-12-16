@@ -15,12 +15,26 @@ function hash(s: string): number {
 
 const FLAVOR: Record<
   JudgeId,
-  { precedent: string; dissent: string; tone: (w: string, l: string) => string }
+  {
+    precedent: string;
+    dissent: string;
+    tone: (w: string, l: string) => string;
+    bias: string;
+    monologue: (p: string, d: string) => string[];
+    lens: string;
+  }
 > = {
   biscuit: {
     precedent:
       "Treat v. Crumb (Tiny Ct. 1994), holding that a snack left unattended remains beloved but not abandoned",
     dissent: "I would have shared. — Juror No. 2, a bunny",
+    bias: "I admit I lean toward whoever shares snacks, and I could smell crumbs on this case from the bench.",
+    lens: "Kindness shown",
+    monologue: (p, d) => [
+      `${p}. ${d}. You both spoke from the heart, possibly near a snack.`,
+      "The Court considered feelings first, then facts, then briefly a biscuit, then facts again.",
+      "Everyone is a good boy. And so, with great love, the Court finds…",
+    ],
     tone: (w, l) =>
       `The Court, having been briefly distracted by the mention of snacks, finds that ${w} acted from the heart while ${l} acted from the stomach.`,
   },
@@ -28,6 +42,13 @@ const FLAVOR: Record<
     precedent:
       "Nap v. Disturbance (Tiny Ct. 2011), holding that no matter is urgent enough to wake the bench",
     dissent: "Both of them should be in the yard. — Juror No. 5, a pig",
+    bias: "I favor whoever made less noise. Neither of you qualifies, but one of you came closer.",
+    lens: "Volume of fuss",
+    monologue: (p, d) => [
+      `${p}. ${d}. I have read your filings. All of them. Regrettably.`,
+      "One of you made a scene. The other made a slightly smaller scene. That is the whole case.",
+      "I was napping. I would like to resume. The Court finds…",
+    ],
     tone: (w, l) =>
       `The Court has reviewed the filings with mounting fatigue. ${w} is marginally less tiresome than ${l}, which is the only finding this Court is prepared to make with any enthusiasm.`,
   },
@@ -35,6 +56,13 @@ const FLAVOR: Record<
     precedent:
       "In re the Great Lily Pad Partition (Pond Ct. 1802), holding that he who croaks first croaks rightly",
     dissent: "Precedent is a pond, and I would swim elsewhere. — Juror No. 3, a duck",
+    bias: "I confess a reverence for whoever honored the old ways, and a deep suspicion of anything with a battery.",
+    lens: "Fidelity to custom",
+    monologue: (p, d) => [
+      `The Pond asks but one question: who honored tradition, ${p} or ${d}?`,
+      "The Court consulted the Doctrine of First Croak and the Lesser Customs of the Shallows.",
+      "The waters have stilled. The tradition is clear. And so, the Court finds…",
+    ],
     tone: (w, l) =>
       `Since time immemorial the customs of the Pond have favored the diligent over the opportunistic, and so it is here: ${w} upheld tradition, while ${l} sought to unmake it.`,
   },
@@ -46,7 +74,10 @@ export function mockModelVerdict(input: CaseInput): ModelVerdict {
       outOfJurisdiction: true,
       jurisdictionNote:
         "This sounds like it might be more than a petty dispute, and you deserve real support. Please talk with someone you trust or a qualified professional.",
+      considerations: [],
+      biasDisclosure: "",
       winner: "both_guilty",
+      monologue: [],
       headline: "",
       findingsOfFact: [],
       conclusion: "",
@@ -71,10 +102,45 @@ export function mockModelVerdict(input: CaseInput): ModelVerdict {
     60,
   );
 
+  const favorW = winner === "defendant" ? "defendant" : "plaintiff";
+  const favorL = favorW === "plaintiff" ? "defendant" : "plaintiff";
+  const considerations: ModelVerdict["considerations"] = [
+    {
+      point: "What the dispute is really about",
+      analysis: pad(`At bottom, this is a question of ${input.dispute.toLowerCase().replace(/[.?!]+$/, "")}, and nothing grander, however grandly it was argued.`, 280),
+      favors: "neither",
+    },
+    {
+      point: `The strength of ${w}'s account`,
+      analysis: pad(`${w} offered specifics where ${l} offered confidence. Specifics weigh more in this Court.`, 280),
+      favors: winner === "both_guilty" ? "neither" : favorW,
+    },
+    {
+      point: flavor.lens,
+      analysis: pad(
+        winner === "both_guilty"
+          ? `Measured by this Court's own standard, neither party covered themselves in glory.`
+          : `Measured by this Court's own standard, ${l} fell short, and the Court noticed.`,
+        280,
+      ),
+      favors: winner === "both_guilty" ? "neither" : favorW,
+    },
+  ];
+  if (winner !== "both_guilty") {
+    considerations.splice(2, 0, {
+      point: `${l}'s best argument`,
+      analysis: pad(`In fairness, ${l} raised a point the Court took seriously, before it collapsed under its own weight.`, 280),
+      favors: favorL,
+    });
+  }
+
   return {
     outOfJurisdiction: false,
     jurisdictionNote: "",
+    considerations,
+    biasDisclosure: pad(flavor.bias, 260),
     winner,
+    monologue: flavor.monologue(p, d).map((line) => clampText(line, 130)),
     headline: long ? clampText(`${w} Prevails in a Matter of Grave and Lasting Importance Forever`, 60) : headline,
     findingsOfFact: [
       pad(`The plaintiff, ${p}, testified that "${input.plaintiff.argument.slice(0, 60)}…", which the Court finds credible in tone if not in arithmetic.`, 240),

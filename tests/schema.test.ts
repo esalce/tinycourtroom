@@ -3,6 +3,7 @@ import {
   CaseInputSchema,
   EMPTY_DRAFT,
   LIMITS,
+  FAVORS,
   VERDICT_LIMITS,
   VerdictFormatError,
   VerdictSchema,
@@ -121,7 +122,13 @@ describe("validateDraft / CaseInputSchema", () => {
 const raw = (over: Partial<ModelVerdict> = {}): ModelVerdict => ({
   outOfJurisdiction: false,
   jurisdictionNote: "",
+  considerations: [
+    { point: "Who paid for the dumplings", analysis: "Eddie paid for them, which counts for a great deal.", favors: "plaintiff" },
+    { point: "The forty minute gap", analysis: "Sam waited, but not long enough.", favors: "neither" },
+  ],
+  biasDisclosure: "I favor whoever shares snacks.",
   winner: "plaintiff",
+  monologue: ["Everyone spoke from the heart.", "And so, the Court finds..."],
   headline: "Court Sides With Eddie",
   findingsOfFact: ["Finding one.", "Finding two.", "Finding three."],
   conclusion: "The dumpling was spoken for.",
@@ -239,6 +246,140 @@ describe("finalizeVerdict", () => {
     expect(v.headline).toBe(at(60));
     expect(v.conclusion).toBe(at(600));
     expect(VerdictSchema.safeParse(v).success).toBe(true);
+  });
+});
+
+describe("finalizeVerdict: deliberation fields", () => {
+  const c = (point: string, analysis: string, favors: string = "plaintiff") =>
+    ({ point, analysis, favors }) as ModelVerdict["considerations"][number];
+
+  it("passes considerations, bias disclosure and monologue through", () => {
+    const r = raw();
+    const v = finalizeVerdict(r);
+    expect(v.considerations).toEqual(r.considerations);
+    expect(v.biasDisclosure).toBe(r.biasDisclosure);
+    expect(v.monologue).toEqual(r.monologue);
+  });
+
+  it("exports the three favors values and the new limits", () => {
+    expect([...FAVORS]).toEqual(["plaintiff", "defendant", "neither"]);
+    expect(VERDICT_LIMITS).toMatchObject({
+      point: 70,
+      analysis: 280,
+      biasDisclosure: 260,
+      monologueLine: 130,
+      maxConsiderations: 4,
+      maxMonologue: 3,
+    });
+  });
+
+  it("clamps point, analysis, biasDisclosure and monologue lines", () => {
+    const v = finalizeVerdict(
+      raw({
+        considerations: [c(words(40), words(200)), c(words(40), words(200), "defendant")],
+        biasDisclosure: words(200),
+        monologue: [words(100), words(100)],
+      }),
+    );
+    for (const k of v.considerations) {
+      expect(k.point.length).toBeLessThanOrEqual(VERDICT_LIMITS.point);
+      expect(k.point.endsWith("…")).toBe(true);
+      expect(k.analysis.length).toBeLessThanOrEqual(VERDICT_LIMITS.analysis);
+      expect(k.analysis.endsWith("…")).toBe(true);
+    }
+    expect(v.biasDisclosure.length).toBeLessThanOrEqual(VERDICT_LIMITS.biasDisclosure);
+    expect(v.biasDisclosure.endsWith("…")).toBe(true);
+    for (const line of v.monologue) expect(line.length).toBeLessThanOrEqual(VERDICT_LIMITS.monologueLine);
+    expect(VerdictSchema.safeParse(v).success).toBe(true);
+  });
+
+  it("keeps text exactly at the new limits unchanged", () => {
+    const at = (n: number) => "a".repeat(n);
+    const v = finalizeVerdict(
+      raw({
+        considerations: [c(at(70), at(280)), c(at(70), at(280))],
+        biasDisclosure: at(260),
+        monologue: [at(130)],
+      }),
+    );
+    expect(v.considerations[0]).toEqual({ point: at(70), analysis: at(280), favors: "plaintiff" });
+    expect(v.biasDisclosure).toBe(at(260));
+    expect(v.monologue).toEqual([at(130)]);
+  });
+
+  it("coerces unknown favors to neither and keeps valid ones", () => {
+    const v = finalizeVerdict(
+      raw({
+        considerations: [
+          c("Point one", "Analysis one.", "plaintiff"),
+          c("Point two", "Analysis two.", "defendant"),
+          c("Point three", "Analysis three.", "neither"),
+          c("Point four", "Analysis four.", "the cat"),
+        ],
+      }),
+    );
+    expect(v.considerations.map((k) => k.favors)).toEqual(["plaintiff", "defendant", "neither", "neither"]);
+    const missing = finalizeVerdict(
+      raw({
+        considerations: [
+          { point: "A", analysis: "B" } as ModelVerdict["considerations"][number],
+          c("C", "D", "PLAINTIFF"),
+        ],
+      }),
+    );
+    expect(missing.considerations.map((k) => k.favors)).toEqual(["neither", "neither"]);
+  });
+
+  it("drops empty considerations and keeps at most 4", () => {
+    const v = finalizeVerdict(
+      raw({
+        considerations: [
+          c("  ", "No label."),
+          c("No analysis", "   "),
+          c("1", "a"),
+          c("2", "b"),
+          c("3", "c"),
+          c("4", "d"),
+          c("5", "e"),
+        ],
+      }),
+    );
+    expect(v.considerations.map((k) => k.point)).toEqual(["1", "2", "3", "4"]);
+    expect(v.considerations).toHaveLength(VERDICT_LIMITS.maxConsiderations);
+  });
+
+  it("drops blank monologue lines and keeps at most 3", () => {
+    const v = finalizeVerdict(raw({ monologue: ["", "one", "  \n ", "two", "three", "four"] }));
+    expect(v.monologue).toEqual(["one", "two", "three"]);
+  });
+
+  it("throws VerdictFormatError with fewer than 2 usable considerations", () => {
+    expect(() => finalizeVerdict(raw({ considerations: [] }))).toThrow(VerdictFormatError);
+    expect(() => finalizeVerdict(raw({ considerations: [c("Only", "one.")] }))).toThrow(/at least 2 considerations, got 1/);
+    expect(() => finalizeVerdict(raw({ considerations: [c("One", "ok."), c(" ", " ")] }))).toThrow(VerdictFormatError);
+  });
+
+  it("throws VerdictFormatError when no monologue line remains", () => {
+    expect(() => finalizeVerdict(raw({ monologue: [] }))).toThrow(VerdictFormatError);
+    expect(() => finalizeVerdict(raw({ monologue: ["   ", ""] }))).toThrow(VerdictFormatError);
+  });
+
+  it("out of jurisdiction: empties the deliberation fields and never throws for them", () => {
+    const v = finalizeVerdict(
+      raw({
+        outOfJurisdiction: true,
+        considerations: [c("A", "B"), c("C", "D")],
+        biasDisclosure: "I am biased.",
+        monologue: ["Hello."],
+      }),
+    );
+    expect(v.considerations).toEqual([]);
+    expect(v.biasDisclosure).toBe("");
+    expect(v.monologue).toEqual([]);
+
+    const empty = finalizeVerdict(raw({ outOfJurisdiction: true, considerations: [], monologue: [] }));
+    expect(empty.considerations).toEqual([]);
+    expect(VerdictSchema.safeParse(empty).success).toBe(true);
   });
 });
 

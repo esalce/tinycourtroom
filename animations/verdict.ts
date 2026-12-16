@@ -1,5 +1,5 @@
-import { gsap } from "./register";
-import { one, type AnimEnv } from "./env";
+import { gsap, SplitText } from "./register";
+import { one, typeOut, type AnimEnv } from "./env";
 import type { Verdict } from "@/lib/schema";
 
 
@@ -11,10 +11,56 @@ interface VerdictOpts {
   onComplete: () => void;
 }
 
-function revealName(v: Verdict, p: string, d: string) {
-  if (v.winner === "plaintiff") return { label: "JUDGMENT FOR", name: p.toUpperCase() };
-  if (v.winner === "defendant") return { label: "JUDGMENT FOR", name: d.toUpperCase() };
+/** The announcement names the guilty party; the headline below carries the ruling. */
+export function revealName(v: Verdict, p: string, d: string) {
+  if (v.winner === "plaintiff") return { label: "THE COURT FINDS", name: `${d.toUpperCase()}: GUILTY` };
+  if (v.winner === "defendant") return { label: "THE COURT FINDS", name: `${p.toUpperCase()}: GUILTY` };
   return { label: "THE COURT FINDS", name: "BOTH GUILTY" };
+}
+
+/**
+ * The judge explains the ruling from the bench, line by line, before anyone
+ * learns who is guilty. The judge is lifted above the hush so they stay lit.
+ */
+export function monologue(env: AnimEnv) {
+  const { q, reduced } = env;
+  const bubble = one(q, '[data-a="bubbleJ"]');
+  const lines = q('[data-a="monoLine"]');
+  const mouth = q('[data-a="judgeMouthOpen"]');
+  const tl = gsap.timeline();
+  if (!lines.length) return tl;
+  tl.set(q('[data-a="judge"]'), { zIndex: 27 })
+    .set(q('[data-a="bench"]'), { zIndex: 28 })
+    .set(q('[data-a="nameplate"]'), { zIndex: 29 })
+    .set(q('[data-a="gavel"]'), { zIndex: 30 })
+    .set(lines, { opacity: 0 });
+  if (reduced) tl.to(bubble, { opacity: 1, duration: 0.3 });
+  else
+    tl.fromTo(bubble, { opacity: 0, scale: 0.6 }, { opacity: 1, scale: 1, duration: 0.18, ease: "steps(3)", transformOrigin: "50% 100%" })
+      .call(env.sfx, ["blip"], "<");
+
+  lines.forEach((line, i) => {
+    const at = tl.duration();
+    if (i > 0) tl.set(lines[i - 1], { opacity: 0 }, at);
+    tl.set(line, { opacity: 1 }, at);
+    if (reduced) {
+      tl.fromTo(line, { opacity: 0 }, { opacity: 1, duration: 0.3 }, at).to({}, { duration: 2.4 });
+      return;
+    }
+    const split = SplitText.create(line, { type: "words,chars" });
+    const sub = gsap.timeline();
+    const typing = typeOut(sub, split.chars, 0.05, { maxDuration: 2.2, sfx: () => env.sfx("type") });
+    const flaps = Math.max(1, Math.floor(typing / 0.12));
+    sub.to(mouth, { opacity: 1, duration: 0.12, ease: "steps(1)", repeat: flaps, yoyo: true }, 0.05).set(mouth, { opacity: 0 });
+    // A small nod on the last word of each line, then a beat to let it land.
+    sub.to(q('[data-a="judgeHead"]'), { y: 2, duration: 0.08, ease: "steps(1)", yoyo: true, repeat: 1 }, 0.05 + typing);
+    sub.to({}, { duration: i === lines.length - 1 ? 0.9 : 1.1 });
+    tl.add(sub, at);
+  });
+
+  tl.to(bubble, { opacity: 0, duration: 0.15, ease: "steps(2)" });
+  // The judge stays lifted into the gavel beat, which restores the stacking.
+  return tl;
 }
 
 export function hush(env: AnimEnv) {
@@ -46,7 +92,7 @@ export function gavel(env: AnimEnv) {
     .fromTo(
       q('[data-a="ring"]'),
       { x: hitX - 20, y: hitY - 20, scale: 0.2, opacity: 1 },
-      { scale: 6, opacity: 0, duration: 0.55, ease: "power2.out" },
+      { scale: 6, opacity: 0, duration: 0.55, ease: "power2.out", immediateRender: false },
       "<",
     )
     .to(g, { rotation: 0, duration: 0.24, ease: "steps(3)" }, "+=0.1")
@@ -95,8 +141,8 @@ export function react(env: AnimEnv, o: VerdictOpts) {
     const body = q(`[data-a="${side}"] [data-a="body"]`);
     tl.call(env.sfx, ["verdictWin"], 0.1);
     if (reduced) return;
-    tl.fromTo(body, { y: -26 }, { y: 0, duration: 0.8, ease: "winnerBounce", repeat: 1 }, 0.1)
-      .fromTo(body, { scaleY: 1, scaleX: 1 }, { scaleY: 0.8, scaleX: 1.15, duration: 0.8, ease: "winnerBounce-squash", repeat: 1 }, 0.1)
+    tl.fromTo(body, { y: -26 }, { y: 0, duration: 0.8, ease: "winnerBounce", repeat: 1, immediateRender: false }, 0.1)
+      .fromTo(body, { scaleY: 1, scaleX: 1 }, { scaleY: 0.8, scaleX: 1.15, duration: 0.8, ease: "winnerBounce-squash", repeat: 1, immediateRender: false }, 0.1)
       .to(q(`[data-a="${side}"] [data-a="armL"]`), { rotation: 150, duration: 0.1, ease: "steps(1)" }, 0.1)
       .to(q(`[data-a="${side}"] [data-a="armR"]`), { rotation: -150, duration: 0.1, ease: "steps(1)" }, 0.1)
       .call(() => confetti(env, side === "plaintiff" ? L.plaintiff.x + 16 : L.defendant.x + 16, side === "plaintiff" ? L.plaintiff.y : L.defendant.y), [], 0.15);
@@ -113,7 +159,7 @@ export function react(env: AnimEnv, o: VerdictOpts) {
     }
     tl.to(q(`[data-a="${side}"] [data-a="eyes"]`), { scaleY: 0.3, y: 2, duration: 0.1, ease: "steps(1)" }, 0.3)
       .to(body, { scaleY: 0.12, scaleX: 1.35, y: 10, duration: 1.8, ease: "steps(9)" }, 0.5)
-      .fromTo(puddle, { opacity: 0, scaleX: 0.2 }, { opacity: 1, scaleX: 1, duration: 0.9, ease: "steps(5)" }, 1.4)
+      .fromTo(puddle, { opacity: 0, scaleX: 0.2 }, { opacity: 1, scaleX: 1, duration: 0.9, ease: "steps(5)", immediateRender: false }, 1.4)
       .to(body, { opacity: 0, duration: 0.2, ease: "steps(2)" }, 2.2);
   });
   tl.to({}, { duration: 0.2 });
@@ -162,8 +208,12 @@ export function stamp(env: AnimEnv) {
 export function buildVerdict(env: AnimEnv, o: VerdictOpts): gsap.core.Timeline {
   const tl = gsap.timeline({ onComplete: o.onComplete });
   tl.addLabel("hush").add(hush(env));
+  tl.addLabel("monologue").add(monologue(env));
   if (!env.reduced) tl.addLabel("gavel").add(gavel(env));
-  else tl.addLabel("gavel").call(env.sfx, ["gavel"]);
+  else
+    tl.addLabel("gavel")
+      .call(env.sfx, ["gavel"])
+      .set(env.q('[data-a="judge"], [data-a="bench"], [data-a="nameplate"], [data-a="gavel"]'), { zIndex: "" });
   tl.addLabel("reveal")
     .add(reveal(env, o))
     .addLabel("react")

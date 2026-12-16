@@ -49,12 +49,16 @@ animations/                   register (plugins, once), idle, trial, deliberatio
                               verdict, useCourtDirector (phase -> timeline)
 sprites/                      pixel matrices as data; moving parts are separate
 lib/                          caseMachine (useReducer), schema (zod, shared),
-                              judges, prompt, verdictService, sampleCases,
+                              judges, prompt, verdictService, sampleCases, themes,
                               sound (Web Audio synth), exportPng, rateLimit
+lib/judgeAgents/              one file per judge agent + the shared charter
 ```
 
 - **State machine:** `FILING -> IN_SESSION -> DELIBERATING -> VERDICT`, with `ERROR` reachable from the trial and from deliberation. The request starts when the trial starts, so the cutscene hides the latency. Deliberation lasts at least 1.5 seconds and always finishes its current loop.
-- **Stage:** a 320x180 logical scene (180x320 on portrait screens), scaled by a whole number where possible. Sprites are SVG with `crispEdges`. Characters are drawn at 2 logical pixels per sprite pixel.
+- **Judges are agents:** each judge in `lib/judgeAgents/` has its own role, personality, voice, deliberation style, house rules and biases. `charter.ts` holds the rules every judge shares (steelman both sides, specifics over vibes, the plaintiff carries the burden, the verdict must follow from the considerations, disclose your biases) plus safety and length rules. `buildAgentSystemPrompt` stacks the two. To add a judge, add a file and register it in `index.ts`.
+- **Reasoning:** the judge returns 2 to 4 considerations (each weighing for one side or neither), a bias disclosure, and a 2 to 3 line monologue, before the written opinion. The verdict plays as: hush, the judge explains from the bench (never naming the winner), gavel, "X: GUILTY", reactions, then the document with a "Reasoning of the Court" section.
+- **Themes:** `lib/themes.ts` defines winter, spring, summer, autumn and disco. The default follows the season of the visitor's date; the choice is kept in localStorage. Themes recolor the room, add decorations and accessories (`components/ThemeDecor.tsx`, `sprites/seasonal.ts`), weather, confetti colors and jingle instrumentation.
+- **Stage:** a 320x180 logical scene (180x320 on portrait screens), scaled to fill the window (whole numbers when that costs almost nothing). Sprites are SVG with `crispEdges`. Characters are drawn at 2 logical pixels per sprite pixel.
 - **Animation:** every phase runs inside `useGSAP` plus `gsap.matchMedia()`. A phase change reverts the context, which resets sprites and removes particles. Reduced motion swaps the cutscene for fades with no shake, flash or confetti. Particles are capped at 80.
 - **Verdict:** `client.messages.parse()` with `zodOutputFormat()` in `output_config.format`, a 20-second timeout and one SDK retry. Lengths and counts are stated in the prompt and enforced in `finalizeVerdict`. Refusals, truncation and unparseable output all lead to `ERROR`.
 - **PNG:** rendered from an off-screen static copy at 1080x1350 after `document.fonts.ready`. Text shrinks to fit when needed.

@@ -156,7 +156,15 @@ export function useCourtDirector(p: DirectorProps) {
           env.particles.clear();
         };
       });
-      return () => mm.revert();
+      return () => {
+        mm.revert();
+        // Several beats tween the same properties; whatever order the revert runs in,
+        // every phase must hand the next one characters standing in their resting pose.
+        const q = gsap.utils.selector(p.rootRef);
+        gsap.set(q('[data-a="plaintiff"], [data-a="defendant"], [data-a="jurorHead"], [data-a="body"]'), {
+          clearProps: "transform,opacity",
+        });
+      };
     },
     { scope: p.rootRef, dependencies: [p.phase, p.runId, p.sceneKey], revertOnUpdate: true },
   );

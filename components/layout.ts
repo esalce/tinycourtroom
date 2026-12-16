@@ -28,6 +28,8 @@ export interface SceneLayout {
   defendantStand: Rect;
   bubbleP: Rect;
   bubbleD: Rect;
+  /** The judge's monologue from the bench, above the judge's head. */
+  bubbleJ: Rect;
   dialog: Rect;
   /** Smaller dialog that leaves the sleeping judge visible. */
   errorDialog: Rect;
@@ -67,6 +69,7 @@ export const LAYOUTS: Record<Orientation, SceneLayout> = {
     defendantStand: { x: 232, y: 134, w: 60, h: 42 },
     bubbleP: { x: 4, y: 4, w: 128, h: 54 },
     bubbleD: { x: 188, y: 4, w: 128, h: 54 },
+    bubbleJ: { x: 40, y: 2, w: 240, h: 30 },
     dialog: { x: 92, y: 4, w: 136, h: 172 },
     errorDialog: { x: 52, y: 92, w: 216, h: 84 },
     banner: { x: 30, y: 54, w: 260, h: 36 },
@@ -94,6 +97,7 @@ export const LAYOUTS: Record<Orientation, SceneLayout> = {
     defendantStand: { x: 114, y: 286, w: 60, h: 34 },
     bubbleP: { x: 6, y: 166, w: 168, h: 44 },
     bubbleD: { x: 6, y: 166, w: 168, h: 44 },
+    bubbleJ: { x: 6, y: 138, w: 168, h: 44 },
     dialog: { x: 4, y: 4, w: 172, h: 244 },
     errorDialog: { x: 6, y: 142, w: 168, h: 136 },
     banner: { x: 6, y: 104, w: 168, h: 40 },

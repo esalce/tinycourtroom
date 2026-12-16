@@ -91,6 +91,17 @@ export const VerdictDocument = forwardRef<HTMLElement, Props>(function VerdictDo
         </h2>
         <p className={styles.headline}>&ldquo;{verdict.headline}&rdquo;</p>
 
+        {variant === "live" && verdict.monologue.length > 0 && (
+          <section>
+            <h3 className={styles.section}>Remarks from the Bench</h3>
+            <blockquote className={styles.remarks}>
+              {verdict.monologue.map((line, i) => (
+                <p key={i}>{line}</p>
+              ))}
+            </blockquote>
+          </section>
+        )}
+
         <section>
           <h3 className={styles.section}>Findings of Fact</h3>
           <ol className={styles.findings}>
@@ -99,6 +110,32 @@ export const VerdictDocument = forwardRef<HTMLElement, Props>(function VerdictDo
             ))}
           </ol>
         </section>
+
+        {verdict.considerations.length > 0 && (
+          <section>
+            <h3 className={styles.section}>Reasoning of the Court</h3>
+            <ol className={styles.reasons}>
+              {verdict.considerations.map((c, i) => (
+                <li key={i}>
+                  <p className={styles.reasonHead}>
+                    <span className={styles.reasonPoint}>{c.point.replace(/[.:]$/, "")}.</span>{" "}
+                    <span className={styles.favors} data-favors={c.favors}>
+                      {c.favors === "neither"
+                        ? "Weighs for neither"
+                        : `Weighs for ${c.favors === "plaintiff" ? filed.plaintiff.name : filed.defendant.name}`}
+                    </span>
+                  </p>
+                  <p className={styles.reasonBody}>{endWithPeriod(c.analysis)}</p>
+                </li>
+              ))}
+            </ol>
+            {verdict.biasDisclosure && (
+              <p className={styles.disclosure}>
+                <span className={styles.disclosureLabel}>Disclosure of judicial bias.</span> {endWithPeriod(verdict.biasDisclosure)}
+              </p>
+            )}
+          </section>
+        )}
 
         <section>
           <h3 className={styles.section}>Conclusions of Law</h3>
@@ -135,7 +172,7 @@ export const VerdictDocument = forwardRef<HTMLElement, Props>(function VerdictDo
               />
             </svg>
             <p className={styles.sigName}>~ {judge.name} ~</p>
-            <p className={styles.sigTitle}>Presiding Judge</p>
+            <p className={styles.sigTitle}>{judge.role}</p>
           </div>
           <div className={styles.stamp} data-a={variant === "live" ? "stamp" : undefined} aria-hidden="true">
             SO ORDERED

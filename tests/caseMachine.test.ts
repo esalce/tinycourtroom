@@ -30,7 +30,13 @@ const meta: CaseMeta = { caseNumber: "TC-2026-00042", filedOn: "Dec 16, 2026" };
 const verdict: Verdict = {
   outOfJurisdiction: false,
   jurisdictionNote: "",
+  considerations: [
+    { point: "Who paid for the dumplings", analysis: "Eddie paid. That is not nothing.", favors: "plaintiff" },
+    { point: "The shared fridge", analysis: "A shared fridge is not a buffet.", favors: "neither" },
+  ],
+  biasDisclosure: "I favor whoever was calmer.",
   winner: "plaintiff",
+  monologue: ["I have read the filings.", "The Court finds..."],
   headline: "Court Sides With Eddie",
   findingsOfFact: ["One.", "Two.", "Three."],
   conclusion: "The dumpling was spoken for.",
