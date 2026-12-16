@@ -16,6 +16,7 @@ import { ThemeProvider } from "./ThemeContext";
 import { getTheme, loadTheme, saveTheme, type ThemeId } from "@/lib/themes";
 import { play, setSoundTheme } from "@/lib/sound";
 import styles from "./Courtroom.module.css";
+import { outcomeSentence } from "@/lib/outcome";
 
 const CLIENT_TIMEOUT_MS = 55_000;
 
@@ -165,12 +166,7 @@ export function Courtroom() {
         if (!v || !state.filed) return "";
         if (v.outOfJurisdiction) return "The court cannot rule on this matter. A note from the judge is shown.";
         const f = state.filed;
-        const who =
-          v.winner === "both_guilty"
-            ? "Both parties are found guilty."
-            : v.winner === "plaintiff"
-              ? `${f.defendant.name} is found guilty. Judgment for ${f.plaintiff.name}.`
-              : `${f.plaintiff.name} is found guilty. Judgment for ${f.defendant.name}.`;
+        const who = outcomeSentence(v.winner, f.plaintiff.name, f.defendant.name);
         return `${getJudge(judgeId).name} addresses the court: ${v.monologue.join(" ")} ${who} ${v.headline}`;
       }
       case "ERROR":

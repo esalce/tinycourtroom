@@ -1,6 +1,7 @@
 import { gsap, SplitText } from "./register";
 import { one, typeOut, type AnimEnv } from "./env";
 import type { Verdict } from "@/lib/schema";
+import { revealText } from "@/lib/outcome";
 
 
 interface VerdictOpts {
@@ -11,11 +12,9 @@ interface VerdictOpts {
   onComplete: () => void;
 }
 
-/** The announcement names the guilty party; the headline below carries the ruling. */
+/** The announcement finds the defendant guilty or not guilty (see lib/outcome); the headline below carries the ruling. */
 export function revealName(v: Verdict, p: string, d: string) {
-  if (v.winner === "plaintiff") return { label: "THE COURT FINDS", name: `${d.toUpperCase()}: GUILTY` };
-  if (v.winner === "defendant") return { label: "THE COURT FINDS", name: `${p.toUpperCase()}: GUILTY` };
-  return { label: "THE COURT FINDS", name: "BOTH GUILTY" };
+  return revealText(v.winner, p, d);
 }
 
 /**

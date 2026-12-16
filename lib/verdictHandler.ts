@@ -58,7 +58,13 @@ export async function handleVerdictRequest(req: Request, deps: VerdictDeps): Pro
     return Response.json({ verdict }, { headers: { "Cache-Control": "no-store" } });
   } catch (err) {
     const e = classifyError(err);
-    if (e.status >= 500 && e.code !== "timeout") console.error("[tinycourt] verdict failed:", err);
+    // Log fixed codes only: never the raw error, which can carry API text or the filings.
+    if (e.status >= 500 && e.code !== "timeout") {
+      console.error(
+        `[tinycourt] verdict failed: code=${e.code} status=${e.status} diag=${e.diagnostic}` +
+          (e.requestId ? ` request_id=${e.requestId}` : ""),
+      );
+    }
     return errorResponse(e.code, e.message, e.status);
   }
 }

@@ -20,11 +20,41 @@ export class VerdictError extends Error {
     public code: ApiErrorCode,
     message: string,
     public status: number,
+    /** A short, fixed code for the server log. Never the raw API error. */
+    public diagnostic: string = code,
+    /** Anthropic's request id, when there is one, for support. */
+    public requestId: string | null = null,
   ) {
     super(message);
     this.name = "VerdictError";
   }
 }
+
+/**
+ * The documented spend-limit errors: a 400 invalid_request_error whose message
+ * starts with one of these when a limit you set is reached, and a 429 with the
+ * enforced_spend_limit_reached code when the usage tier's monthly cap is.
+ */
+const SPEND_LIMIT_PREFIXES = [
+  "You have reached your specified API usage limits",
+  "You have reached your specified workspace API usage limits",
+];
+export const SPEND_CAP_CODE = "enforced_spend_limit_reached";
+
+export function spendLimitKind(err: unknown): "spend_limit" | "spend_cap" | null {
+  if (!(err instanceof Anthropic.APIError)) return null;
+  const message = typeof err.apiMessage === "string" ? err.apiMessage : "";
+  if (err.status === 400 && err.type === "invalid_request_error" && SPEND_LIMIT_PREFIXES.some((p) => message.startsWith(p))) {
+    return "spend_limit";
+  }
+  if (err.status === 429 && (err.errorCode === SPEND_CAP_CODE || (err.type as string | null) === SPEND_CAP_CODE)) return "spend_cap";
+  return null;
+}
+
+/** Shown to visitors while the API budget is used up. Says nothing about the budget itself. */
+export const CLOSED_MESSAGE = "The court has adjourned for now. Please come back later.";
+
+const safeRequestId = (id: unknown) => (typeof id === "string" && /^[A-Za-z0-9_-]{1,128}$/.test(id) ? id : null);
 
 /** The slice of the SDK client we use, so tests can pass a fake. */
 export interface VerdictClient {
@@ -95,22 +125,31 @@ export function finalizeOrThrow(parsed: ModelVerdict): Verdict {
 export function classifyError(err: unknown): VerdictError {
   if (err instanceof VerdictError) return err;
   if (err instanceof Anthropic.APIConnectionTimeoutError) {
-    return new VerdictError("timeout", "The judge took too long to decide.", 504);
+    return new VerdictError("timeout", "The judge took too long to decide.", 504, "anthropic_timeout");
   }
-  if (err instanceof Anthropic.AuthenticationError || err instanceof Anthropic.PermissionDeniedError) {
-    return new VerdictError("misconfigured", "The court's credentials were rejected.", 500);
-  }
-  if (err instanceof Anthropic.RateLimitError) {
-    return new VerdictError("upstream", "The court is very busy right now.", 503);
+  if (err instanceof Anthropic.APIConnectionError) {
+    return new VerdictError("upstream", "The court's clerk could not be reached.", 502, "anthropic_connection");
   }
   if (err instanceof Anthropic.APIError) {
-    return new VerdictError("upstream", "The court's clerk could not be reached.", 502);
+    const requestId = safeRequestId(err.requestID);
+    const status = typeof err.status === "number" ? err.status : "unknown";
+    const spend = spendLimitKind(err);
+    if (spend) {
+      return new VerdictError("unavailable", CLOSED_MESSAGE, 503, `anthropic_${spend}_${status}`, requestId);
+    }
+    if (err instanceof Anthropic.AuthenticationError || err instanceof Anthropic.PermissionDeniedError) {
+      return new VerdictError("misconfigured", "The court's credentials were rejected.", 500, `anthropic_${status}`, requestId);
+    }
+    if (err instanceof Anthropic.RateLimitError) {
+      return new VerdictError("upstream", "The court is very busy right now.", 503, "anthropic_429", requestId);
+    }
+    return new VerdictError("upstream", "The court's clerk could not be reached.", 502, `anthropic_${status}`, requestId);
   }
   if (err instanceof Anthropic.AnthropicError) {
     // Thrown by messages.parse when the structured output does not parse (often truncation).
-    return new VerdictError("bad_output", "The judge's ruling was illegible.", 502);
+    return new VerdictError("bad_output", "The judge's ruling was illegible.", 502, "anthropic_unparsed");
   }
-  return new VerdictError("upstream", "Something went wrong in chambers.", 500);
+  return new VerdictError("upstream", "Something went wrong in chambers.", 500, "unexpected");
 }
 
 export async function mockVerdict(input: CaseInput, delayMs = 1800): Promise<Verdict> {

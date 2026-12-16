@@ -99,7 +99,7 @@ export function TitleScreen({ screen, themeId, onTheme, onStart, onHowTo, onBack
               <Icon><PixelSprite matrix={GAVEL} px={3} /></Icon>
               <div>
                 <h3>Hear the verdict</h3>
-                <p>The judge explains their reasoning from the bench, then the gavel falls and someone is found guilty. The written ruling shows every consideration, and any bias the judge admits to. Save it, share it, or replay the trial.</p>
+                <p>The judge explains their reasoning from the bench, then the gavel falls: is the defendant guilty or not guilty? The written ruling shows every consideration, and any bias the judge admits to. Save it, share it, or replay the trial.</p>
               </div>
             </li>
           </ol>

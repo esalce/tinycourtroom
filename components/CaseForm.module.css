@@ -62,6 +62,8 @@
   font-size: 16px;
   line-height: 1.35;
   resize: vertical;
+  /* Room around a focused field when the browser scrolls it into view. */
+  scroll-margin-block: 12px;
   box-shadow:
     0 -2px 0 0 var(--ink),
     0 2px 0 0 var(--ink),
@@ -187,4 +189,39 @@
 }
 .actions :global(.pixel-btn) {
   flex: 1 1 auto;
+}
+/* Narrow phones: keep both buttons on one row so the fixed bar stays short
+   (stacked, it took 128px and hid long fields behind it). */
+@media (max-width: 420px) {
+  .actions {
+    flex-wrap: nowrap;
+    gap: 8px;
+    padding: 8px 10px 10px;
+  }
+  .actions :global(.pixel-btn) {
+    flex: 1 1 0;
+    min-width: 0;
+    padding: 8px 6px;
+  }
+}
+/* Short screens (a phone with the keyboard open): the buttons stop being
+   sticky and the whole form scrolls, so no field is ever hidden behind them. */
+@media (max-height: 520px) {
+  .dialog {
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  .scroll {
+    flex: none;
+    overflow: visible;
+  }
+}
+/* Before the first field: who may see the case, and what to leave out. */
+.notice {
+  margin: -6px 0 14px;
+  padding: 6px 8px;
+  font-size: 14px;
+  line-height: 1.35;
+  color: var(--muted-ink);
+  box-shadow: inset 0 0 0 2px var(--muted-ink);
 }

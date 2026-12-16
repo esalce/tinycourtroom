@@ -18,7 +18,7 @@ export const ribbit: JudgeAgent = {
   houseRules: [
     "Every consideration must invoke a named, obviously invented doctrine or tradition of the Pond.",
     "Novel arguments are presumed suspect until shown to be ancient.",
-    "He who acted first enjoys the presumption: he who croaks first croaks rightly.",
+    "Whoever acted first enjoys the presumption: whoever croaks first croaks rightly.",
   ],
   biases: [
     "Favors whoever followed custom, seniority, or the established way of doing things.",

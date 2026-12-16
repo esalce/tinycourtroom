@@ -1,11 +1,15 @@
 "use client";
 
-import { useId, useRef, useState, type CSSProperties, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState, type CSSProperties, type FormEvent } from "react";
 import { PixelSprite } from "./PixelSprite";
 import { JUDGE_IDS, JUDGES } from "@/lib/judges";
 import { LIMITS, validateDraft, type CaseInput, type FieldErrors, type FormDraft, type FormField } from "@/lib/schema";
 import { JUDGE_SPRITES } from "@/sprites/characters";
 import styles from "./CaseForm.module.css";
+
+/** Shown under the form's title, before any details are typed. In live mode the filing goes to Anthropic's API to be judged. */
+export const AI_NOTICE =
+  "Cases may be sent to Anthropic for AI processing. Please leave out sensitive or personal details.";
 
 interface Props {
   draft: FormDraft;
@@ -14,6 +18,11 @@ interface Props {
   onSurprise: () => void;
   onSubmit: (input: CaseInput) => void;
   onFocusSide: (side: "plaintiff" | "defendant" | null) => void;
+}
+
+/** Scroll a focused field fully into view; browsers stop once any part shows. */
+function revealField(el: HTMLElement) {
+  el.scrollIntoView({ block: "nearest", inline: "nearest" });
 }
 
 const ORDER: FormField[] = [
@@ -30,6 +39,28 @@ export function CaseForm({ draft, style, onEdit, onSurprise, onSubmit, onFocusSi
   const [touched, setTouched] = useState<Partial<Record<FormField, boolean>>>({});
   const formRef = useRef<HTMLFormElement>(null);
   const id = useId();
+
+  // When an on-screen keyboard opens it shrinks the viewport after focus:
+  // bring the field being typed in back into full view.
+  useEffect(() => {
+    const vv = window.visualViewport;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const onResize = () => {
+      // Wait for the stage to re-fit to the new size before scrolling.
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        const el = document.activeElement;
+        if (el instanceof HTMLElement && formRef.current?.contains(el) && el.matches("input, textarea")) revealField(el);
+      }, 120);
+    };
+    vv?.addEventListener("resize", onResize);
+    window.addEventListener("resize", onResize);
+    return () => {
+      clearTimeout(timer);
+      vv?.removeEventListener("resize", onResize);
+      window.removeEventListener("resize", onResize);
+    };
+  }, []);
 
   const shownErrors: FieldErrors = {};
   const live = validateDraft(draft);
@@ -74,7 +105,10 @@ export function CaseForm({ draft, style, onEdit, onSurprise, onSubmit, onFocusSi
       "aria-invalid": err ? true : undefined,
       "aria-describedby": err ? `${errId} ${counterId}` : counterId,
       onChange: (e: { target: { value: string } }) => onEdit(name, e.target.value),
-      onFocus: () => onFocusSide(opts.side ?? null),
+      onFocus: (e: { currentTarget: HTMLElement }) => {
+        onFocusSide(opts.side ?? null);
+        revealField(e.currentTarget);
+      },
       onBlur: () => blur(name),
       className: styles.input,
       required: true,
@@ -108,6 +142,9 @@ export function CaseForm({ draft, style, onEdit, onSurprise, onSubmit, onFocusSi
           File a Case
         </h1>
         <p className={styles.subtitle}>The Tiny Court of Petty Disputes is now accepting grievances.</p>
+        <p id={`${id}-ai-notice`} className={styles.notice}>
+          {AI_NOTICE}
+        </p>
 
         {field("dispute", "The dispute", { max: LIMITS.dispute.max, placeholder: "Who ate the last dumpling" })}
 
@@ -170,7 +207,7 @@ export function CaseForm({ draft, style, onEdit, onSurprise, onSubmit, onFocusSi
         <button type="button" className="pixel-btn" data-variant="ghost" onClick={() => { setErrors({}); setTouched({}); onSurprise(); }}>
           Surprise me
         </button>
-        <button type="submit" className="pixel-btn" data-variant="primary">
+        <button type="submit" className="pixel-btn" data-variant="primary" aria-describedby={`${id}-ai-notice`}>
           All rise
         </button>
       </div>

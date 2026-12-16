@@ -114,3 +114,47 @@ describe("buildSystemPrompt", () => {
     for (const p of prompts) expect(p).not.toContain(base.plaintiff.argument);
   });
 });
+
+describe("parties are named, not gendered", () => {
+  const pronounRule = RULES_OF_CONDUCT.filter((r) => r.includes("Never infer gender or pronouns from a name"));
+
+  it("there is exactly one pronoun rule, and it says what to do instead", () => {
+    expect(pronounRule).toHaveLength(1);
+    expect(pronounRule[0].startsWith("Refer to each party by name, or as \"they\" and \"them\".")).toBe(true);
+    expect(pronounRule[0]).toContain("only if that party states them in the filings");
+  });
+
+  it.each(JUDGE_IDS)("%s: the judge's prompt carries the pronoun rule", (id) => {
+    expect(buildAgentSystemPrompt(getJudgeAgent(id))).toContain(pronounRule[0]);
+  });
+
+  it("no judge's house rules model a generic 'he'", () => {
+    for (const id of JUDGE_IDS) {
+      for (const rule of [...getJudgeAgent(id).houseRules, ...getJudgeAgent(id).biases]) {
+        expect(rule, `${id}: ${rule}`).not.toMatch(/\b(he|she) who\b/i);
+      }
+    }
+  });
+});
+
+describe("one party's claims are attributed in the reasoning", () => {
+  const rule = RULES_OF_CONDUCT.filter((r) => r.includes("relies on something only one party said"));
+
+  it("there is exactly one rule, and it covers every reasoning field and the monologue", () => {
+    expect(rule).toHaveLength(1);
+    for (const field of ["the holding", "the steelman", "a consideration", "the deciding factor", "the monologue"]) {
+      expect(rule[0]).toContain(field);
+    }
+    expect(rule[0]).toContain("say whose claim it is");
+    expect(rule[0]).toContain("whether the other side disputed it");
+    expect(rule[0]).toContain("a disputed one is a claim, not a fact");
+  });
+
+  it.each(JUDGE_IDS)("%s: the judge's prompt carries the rule", (id) => {
+    expect(buildAgentSystemPrompt(getJudgeAgent(id))).toContain(rule[0]);
+  });
+
+  it("the monologue rules ask who said the deciding fact", () => {
+    expect(MONOLOGUE_RULES).toContain("quoting the filings where you can and saying who said it");
+  });
+});

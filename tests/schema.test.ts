@@ -15,6 +15,8 @@ import {
   validateDraft,
   type FormDraft,
   type ModelVerdict,
+  ATTRIBUTE_CLAIMS,
+  NAMES_NOT_PRONOUNS,
 } from "@/lib/schema";
 import { toSpeech, SPEECH_LIMIT } from "@/lib/speech";
 import { SAMPLE_CASES } from "@/lib/sampleCases";
@@ -664,5 +666,29 @@ describe("sprites", () => {
 
   it("judge paw codes are palette codes", () => {
     for (const j of Object.values(chars.JUDGE_SPRITES)) expect(CODES[j.paw]).toBeDefined();
+  });
+});
+
+describe("attribution and naming instructions on the reasoning fields", () => {
+  const shape = ModelVerdictSchema.shape;
+  const sent = JSON.stringify(zodOutputFormat(ModelVerdictSchema));
+  const inSent = (text: string) => sent.includes(JSON.stringify(text).slice(1, -1));
+  const reasoning: [string, string][] = [
+    ["steelman.plaintiff", shape.steelman.shape.plaintiff.description ?? ""],
+    ["steelman.defendant", shape.steelman.shape.defendant.description ?? ""],
+    ["considerations.analysis", shape.considerations.element.shape.analysis.description ?? ""],
+    ["decidingFactor", shape.decidingFactor.description ?? ""],
+    ["holding", shape.holding.description ?? ""],
+    ["monologue", shape.monologue.description ?? ""],
+  ];
+
+  it.each(reasoning)("%s asks to attribute one party's claims, and reaches the request schema", (_field, description) => {
+    expect(description).toContain(ATTRIBUTE_CLAIMS);
+    expect(inSent(description)).toBe(true);
+  });
+
+  it("the monologue is told to use names, not inferred pronouns", () => {
+    expect(shape.monologue.description).toContain(NAMES_NOT_PRONOUNS);
+    expect(NAMES_NOT_PRONOUNS).toContain("never infer gender from a name");
   });
 });

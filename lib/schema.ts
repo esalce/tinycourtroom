@@ -138,6 +138,12 @@ export type Weight = (typeof WEIGHTS)[number];
 export const FAVORS = ["plaintiff", "defendant", "neither"] as const;
 export type Favors = (typeof FAVORS)[number];
 
+/** Appended to every reasoning field, so one party's word is never passed off as fact. */
+export const ATTRIBUTE_CLAIMS =
+  'If you rely on something only one party said, say whose claim it is (for example "Dani says ...") and whether the other side disputed it.';
+/** Appended where the judge speaks about the parties. */
+export const NAMES_NOT_PRONOUNS = 'Refer to the parties by name or as "they"; never infer gender from a name.';
+
 /**
  * The shape we ask the model for. Limits live in descriptions, not in the
  * schema, because structured outputs do not promise to enforce them.
@@ -161,10 +167,10 @@ export const ModelVerdictSchema = z.object({
     .object({
       plaintiff: z
         .string()
-        .describe("The plaintiff's strongest argument stated fairly, then plainly why it does or does not carry the day. Two or three sentences."),
+        .describe(`The plaintiff's strongest argument stated fairly, then plainly why it does or does not carry the day. Two or three sentences. ${ATTRIBUTE_CLAIMS}`),
       defendant: z
         .string()
-        .describe("The defendant's strongest argument stated fairly, then plainly why it does or does not carry the day. Two or three sentences."),
+        .describe(`The defendant's strongest argument stated fairly, then plainly why it does or does not carry the day. Two or three sentences. ${ATTRIBUTE_CLAIMS}`),
     })
     .describe("Each side's best case, in good faith, before you judge it."),
   keyFacts: z
@@ -184,7 +190,7 @@ export const ModelVerdictSchema = z.object({
         point: z.string().describe("A 3 to 8 word label for this consideration."),
         analysis: z
           .string()
-          .describe("Two to four sentences of real reasoning in your voice: name the norm at stake, point to the specific facts from the filings that bear on it, and explain why it cuts this way rather than the other."),
+          .describe(`Two to four sentences of real reasoning in your voice: name the norm at stake, point to the specific facts from the filings that bear on it, and explain why it cuts this way rather than the other. ${ATTRIBUTE_CLAIMS}`),
         favors: z.enum(FAVORS).describe("Which side this consideration favors."),
         weight: z.enum(WEIGHTS).describe("How much this consideration matters to the outcome."),
       }),
@@ -192,7 +198,7 @@ export const ModelVerdictSchema = z.object({
     .describe("Your deliberation: 2 to 4 distinct considerations, weighed before you decide. Empty if out of jurisdiction."),
   decidingFactor: z
     .string()
-    .describe("The single consideration that settled the case and why it outweighs the other side's best point, in one or two sentences. Empty if out of jurisdiction."),
+    .describe(`The single consideration that settled the case and why it outweighs the other side's best point, in one or two sentences. ${ATTRIBUTE_CLAIMS} Empty if out of jurisdiction.`),
   biasDisclosure: z
     .string()
     .describe("First person, one or two sentences: which personal bias was in play and whether it affected the outcome. Empty if out of jurisdiction."),
@@ -201,11 +207,11 @@ export const ModelVerdictSchema = z.object({
     .describe('Who prevails, following from the considerations. Use "both_guilty" only when both sides are truly indefensible.'),
   holding: z
     .string()
-    .describe("The bottom line in plain English: who wins and the core reason, one sentence. Empty if out of jurisdiction."),
+    .describe(`The bottom line in plain English: who wins and the core reason, one sentence. ${ATTRIBUTE_CLAIMS} Empty if out of jurisdiction.`),
   monologue: z
     .array(z.string())
     .describe(
-      "4 or 5 lines (170 characters each at most) you say aloud from the bench before the gavel: what the dispute comes down to (with the case's specific facts), the key fact or two that decided it, the losing side's best point and why it falls short, and who you side with and exactly why. Use the parties' names. Never say \"guilty\". Empty if out of jurisdiction.",
+      `4 or 5 lines (170 characters each at most) you say aloud from the bench before the gavel: what the dispute comes down to (with the case's specific facts), the key fact or two that decided it, the losing side's best point and why it falls short, and who you side with and exactly why. Use the parties' names. Never say \"guilty\". ${ATTRIBUTE_CLAIMS} ${NAMES_NOT_PRONOUNS} Empty if out of jurisdiction.`,
     ),
   headline: z
     .string()
@@ -420,6 +426,7 @@ export type ApiErrorCode =
   | "truncated"
   | "bad_output"
   | "upstream"
+  | "unavailable"
   | "misconfigured";
 
 export interface ApiErrorBody {

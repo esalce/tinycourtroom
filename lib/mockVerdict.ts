@@ -51,7 +51,7 @@ const FLAVOR: Record<
   },
   ribbit: {
     precedent:
-      "In re the Great Lily Pad Partition (Pond Ct. 1802), holding that he who croaks first croaks rightly",
+      "In re the Great Lily Pad Partition (Pond Ct. 1802), holding that whoever croaks first croaks rightly",
     dissent: "Precedent is a pond, and I would swim elsewhere. — Juror No. 3, a duck",
     bias: "I confess a reverence for whoever honored the old ways, and a deep suspicion of anything with a battery.",
     lens: "Fidelity to custom",
