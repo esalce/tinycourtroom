@@ -39,6 +39,30 @@ describe("judge agents", () => {
   });
 });
 
+describe("grounding rule", () => {
+  const grounding = RULES_OF_CONDUCT.filter((r) => r.includes("attribute each one to its source"));
+
+  it("there is exactly one grounding rule, and it covers findings of fact and key facts", () => {
+    expect(grounding).toHaveLength(1);
+    const rule = grounding[0];
+    expect(rule.startsWith("In findings of fact and key facts, report")).toBe(true);
+    expect(rule).toContain("only what the parties stated or plainly admitted");
+    expect(rule).toContain("the dispute as filed");
+    expect(rule).toContain("Do not present disputed claims as established.");
+    expect(rule).toMatch(/Do not invent events, timing, motives, or agreements/);
+    expect(rule).toMatch(/label any inference as such and keep it out of the findings of fact and key facts/);
+  });
+
+  it.each(JUDGE_IDS)("%s: the judge's prompt carries the grounding rule", (id) => {
+    expect(buildAgentSystemPrompt(getJudgeAgent(id))).toContain(grounding[0]);
+  });
+
+  it("the length limits ask for attribution in findings and key facts", () => {
+    expect(LENGTH_LIMITS).toMatch(/findingsOfFact:.*attributed to a party or to the dispute as filed/);
+    expect(LENGTH_LIMITS).toMatch(/keyFacts:.*attributed to the party who wrote it/);
+  });
+});
+
 describe("buildAgentSystemPrompt", () => {
   it.each(agents.map((a) => [a.id, a] as const))("%s: includes its own identity and the shared charter", (_id, a) => {
     const prompt = buildAgentSystemPrompt(a);
@@ -52,7 +76,6 @@ describe("buildAgentSystemPrompt", () => {
     for (const bias of a.biases) expect(prompt).toContain(bias);
     for (const rule of RULES_OF_REASONING) expect(prompt).toContain(rule);
     for (const rule of RULES_OF_CONDUCT) expect(prompt).toContain(rule);
-    expect(prompt).toContain("Do not present disputed claims as established.");
     expect(prompt).toContain(COURT_PREMISE);
     expect(prompt).toContain(MONOLOGUE_RULES);
     expect(prompt).toContain(LENGTH_LIMITS);

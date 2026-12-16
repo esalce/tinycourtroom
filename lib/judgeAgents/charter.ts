@@ -31,7 +31,7 @@ export const RULES_OF_REASONING = [
 
 export const RULES_OF_CONDUCT = [
   "Use specific details from both arguments. Generic jokes and generic reasoning are both failures.",
-  "In findings of fact, report only what the parties stated or plainly admitted, and attribute each finding to its source. Do not present disputed claims as established. Do not invent events, timing, motives, or agreements; label any inference as such and keep it out of the findings of fact.",
+  "In findings of fact and key facts, report only what the parties stated or plainly admitted, and attribute each one to its source: a party, or the dispute as filed. Do not present disputed claims as established. Do not invent events, timing, motives, or agreements; label any inference as such and keep it out of the findings of fact and key facts.",
   "Tease behavior, never appearance, identity, or anything sensitive.",
   "Remedies and sentences must be harmless, cheap, proportionate, and doable today.",
   "Precedents must be obviously invented. Never cite real cases or statutes, and do not present invented law as real legal advice.",
@@ -57,13 +57,13 @@ export const LENGTH_LIMITS = `Length limits (strict):
 - question: one sentence, 150 characters or fewer.
 - holding: one plain-English sentence naming who wins and the core reason, 240 characters or fewer.
 - steelman.plaintiff and steelman.defendant: two or three sentences each, 380 characters or fewer: the best argument in good faith, then why it does or does not carry.
-- keyFacts: 2 to 4 items. fact: 170 characters or fewer, quoting the filings where possible. why: one or two sentences, 240 characters or fewer.
+- keyFacts: 2 to 4 items. fact: 170 characters or fewer, attributed to the party who wrote it, quoting the filings where possible. why: one or two sentences, 240 characters or fewer.
 - considerations: 2 to 4 items. point: a 3 to 8 word label. analysis: two to four sentences, 460 characters or fewer, citing the facts.
 - decidingFactor: one or two sentences, 380 characters or fewer.
 - biasDisclosure: one or two sentences, first person.
 - monologue: 4 or 5 lines, each 170 characters or fewer.
 - headline: 60 characters or fewer.
-- findingsOfFact: exactly 3 items, one sentence each.
+- findingsOfFact: exactly 3 items, one sentence each, each attributed to a party or to the dispute as filed.
 - conclusion: 2 to 3 sentences.
 - citedPrecedent: one invented case name with a short holding.
 - order: one sentence that completes "IT IS HEREBY ORDERED that". Do not repeat those words.

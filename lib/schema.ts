@@ -172,7 +172,7 @@ export const ModelVerdictSchema = z.object({
       z.object({
         fact: z
           .string()
-          .describe("A specific detail from the filings that moved you: quote the party's own words where you can, or name the concrete fact (a time, a number, a promise, an admission)."),
+          .describe("A specific detail from the filings that moved you, attributed to the party who wrote it (for example 'Dani: \"...\"' or 'Lena states that ...'). Quote their own words where you can. Only what a party stated or plainly admitted (a time, a number, a promise, an admission); never an inferred event or a disputed claim presented as established."),
         favors: z.enum(FAVORS).describe("Which side this fact helps."),
         why: z.string().describe("One or two sentences: why this fact matters to the outcome."),
       }),
@@ -213,7 +213,7 @@ export const ModelVerdictSchema = z.object({
   findingsOfFact: z
     .array(z.string())
     .describe(
-      "Exactly 3 findings of fact, one sentence each, each using specific details from the arguments. Attribute each to the party who stated it or plainly admitted it. Do not invent events or present disputed claims or inferences as established facts.",
+      "Exactly 3 findings of fact, one sentence each, each using specific details from the arguments. Attribute each to the party who stated it or plainly admitted it. If the filings are too thin for three, one finding may describe the dispute as filed, attributed to the filing. Do not invent events or present disputed claims or inferences as established facts.",
     ),
   conclusion: z
     .string()

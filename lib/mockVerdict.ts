@@ -269,7 +269,7 @@ export function mockModelVerdict(input: CaseInput): ModelVerdict {
     findingsOfFact: [
       pad(`The plaintiff, ${p}, testified that ${q(kp.line, 120)}.`, 240),
       pad(`The defendant, ${d}, testified that ${q(kd.line, 120)}.`, 240),
-      pad(`Neither party disputes that the matter of ${topic} has caused a disturbance of the domestic peace.`, 240),
+      pad(`The dispute as filed concerns ${topic}.`, 240),
     ],
     conclusion: pad(
       shared

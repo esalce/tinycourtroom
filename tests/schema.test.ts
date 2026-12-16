@@ -1,3 +1,4 @@
+import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import { describe, expect, it } from "vitest";
 import {
   CaseInputSchema,
@@ -20,7 +21,6 @@ import { SAMPLE_CASES } from "@/lib/sampleCases";
 import { JUDGE_IDS } from "@/lib/judges";
 import { CODES, type Matrix } from "@/sprites/palette";
 import * as chars from "@/sprites/characters";
-it("requires attributed model findings", () => { expect(ModelVerdictSchema.shape.findingsOfFact.description).toContain("Attribute each"); });
 
 const good: FormDraft = {
   dispute: "Who ate the last dumpling",
@@ -527,6 +527,32 @@ describe("finalizeVerdict: reasoning fields", () => {
     expect(v.holding).toBe("");
     expect(v.goingForward).toBe("");
     expect(VerdictSchema.safeParse(v).success).toBe(true);
+  });
+});
+
+describe("grounding instructions sent to the model", () => {
+  const findings = ModelVerdictSchema.shape.findingsOfFact.description ?? "";
+  const keyFact = ModelVerdictSchema.shape.keyFacts.element.shape.fact.description ?? "";
+  // The JSON schema that requestVerdict sends in output_config.format.
+  const sent = JSON.stringify(zodOutputFormat(ModelVerdictSchema));
+  const inSent = (text: string) => sent.includes(JSON.stringify(text).slice(1, -1));
+
+  it("findings must be attributed, may cite the dispute as filed, and may not invent", () => {
+    expect(findings).toContain("Attribute each to the party who stated it or plainly admitted it.");
+    expect(findings).toContain("the dispute as filed, attributed to the filing");
+    expect(findings).toContain("Do not invent events or present disputed claims or inferences as established facts.");
+  });
+
+  it("key facts must be attributed to the party who wrote them and may not be inferred", () => {
+    expect(keyFact).toContain("attributed to the party who wrote it");
+    expect(keyFact).toContain("Only what a party stated or plainly admitted");
+    expect(keyFact).toContain("never an inferred event or a disputed claim presented as established");
+    expect(keyFact).not.toContain("or name the concrete fact");
+  });
+
+  it("both descriptions reach the request's JSON schema unchanged", () => {
+    expect(inSent(findings)).toBe(true);
+    expect(inSent(keyFact)).toBe(true);
   });
 });
 

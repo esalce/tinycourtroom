@@ -455,6 +455,41 @@ describe("mockVerdict", () => {
       expect(said).not.toMatch(/guilty/i);
     });
 
+    const SHARED: CaseInput = {
+      ...input,
+      plaintiff: { ...input.plaintiff, argument: "Honestly it is rude and I am upset about it." },
+      defendant: { ...input.defendant, argument: "Honestly it is rude and I am upset about it too." },
+    };
+    const groundingCases = [
+      ...cases,
+      ...JUDGE_IDS.flatMap((judge) =>
+        [0, 1, 2, 3].map((i) => [judge, `shared fault ${i}`, { ...SHARED, judge, dispute: `Shared fault ${i}` }] as const),
+      ),
+    ];
+
+    it("the shared-fault fixtures include a both_guilty ruling", () => {
+      expect(groundingCases.some(([, , c]) => mockModelVerdict(c).winner === "both_guilty")).toBe(true);
+    });
+
+    it.each(groundingCases)("%s / %s: findings and key facts are attributed, and every quote comes from the filings", (_j, _d, c) => {
+      const raw = mockModelVerdict(c);
+      const p = c.plaintiff.name;
+      const d = c.defendant.name;
+      expect(raw.findingsOfFact).toHaveLength(3);
+      expect(raw.findingsOfFact[0].startsWith(`The plaintiff, ${p}, testified that`)).toBe(true);
+      expect(raw.findingsOfFact[1].startsWith(`The defendant, ${d}, testified that`)).toBe(true);
+      expect(raw.findingsOfFact[2].startsWith("The dispute as filed concerns")).toBe(true);
+      expect(raw.keyFacts.length).toBeGreaterThanOrEqual(2);
+      for (const k of raw.keyFacts) expect(k.fact.startsWith(`${p}: `) || k.fact.startsWith(`${d}: `)).toBe(true);
+
+      const filings = `${c.plaintiff.argument} ${c.defendant.argument}`;
+      const quotes = [...raw.findingsOfFact, ...raw.keyFacts.map((k) => k.fact)].flatMap((t) =>
+        [...t.matchAll(/"([^"]+)"/g)].map((m) => m[1].replace(/…$/, "")),
+      );
+      expect(quotes.length).toBeGreaterThanOrEqual(4);
+      for (const q of quotes) expect(filings).toContain(q);
+    });
+
     it.each(cases)("%s / %s: the last monologue line does not announce the outcome", (_j, _d, c) => {
       const last = mockModelVerdict(c).monologue.at(-1)!;
       expect(last).not.toMatch(/guilty/i);
