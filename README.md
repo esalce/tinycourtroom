@@ -21,7 +21,7 @@ Open http://localhost:3000.
 | `ANTHROPIC_EFFORT` | `medium` (default), `low` or `high`. Lower is faster; higher reasons more carefully. |
 | `MOCK_VERDICT` | `true` returns canned verdicts with no API call, for animation work. |
 | `UPSTASH_REDIS_REST_URL` / `UPSTASH_REDIS_REST_TOKEN` | Shared store for the 10-cases-per-hour IP rate limit. Live verdicts in production require both: if either is missing, the API refuses with a 503 and logs which one. Development and `MOCK_VERDICT=true` fall back to a per-instance memory limit. |
-| `TINYCOURT_ALLOW_MEMORY_RATE_LIMIT` | `true` allows the memory limit for live verdicts in production. Only for a private `npm start` on your own machine, never a public deploy. |
+| `TINYCOURT_ALLOW_MEMORY_RATE_LIMIT` | `true` allows the memory limit for live verdicts in a production build on your own machine (see below). Ignored on Vercel. |
 
 Configuration is checked before the rate limit, so a missing key or limiter never uses up a visitor's 10 cases.
 
@@ -70,5 +70,20 @@ lib/judgeAgents/              one file per judge agent + the shared charter
 ## Deploy (Vercel)
 
 Set the environment variables above in the project settings, including Upstash, before any public launch. Also set a monthly spend limit in the Claude Console.
+
+How each kind of run treats the rate limit:
+
+| Run | Live verdicts need | Without Upstash |
+|---|---|---|
+| `npm run dev` | the key | per-instance memory limit |
+| `npm run build && npm start` on your machine | the key, plus Upstash or `TINYCOURT_ALLOW_MEMORY_RATE_LIMIT=true` | 503, unless the opt-in is set |
+| Vercel production **and preview** | the key and Upstash | 503, and the opt-in is ignored |
+| Anywhere with `MOCK_VERDICT=true` | nothing | per-instance memory limit |
+
+- **Local production build.** To try `npm start` with live verdicts and no Upstash, put `TINYCOURT_ALLOW_MEMORY_RATE_LIMIT=true` in `.env.local`. The limit then lives in that one process and resets on restart.
+- **The opt-in is ignored on Vercel.** Vercel sets `VERCEL` on every deployment, and the app refuses the memory limit there even if the opt-in is set, so a copied `.env` cannot turn off the shared limit. The log says so.
+- **Preview deployments are production builds** (`NODE_ENV=production`), so they follow the same rule. Either give the Preview environment its own Upstash database, or set `MOCK_VERDICT=true` for Preview. Previews that share the production Upstash credentials also share its counters (key prefix `tinycourt`).
+- **Upstash outages fail closed.** If Upstash errors or does not answer within 5 seconds, the case is refused with a 503 and the log names only the error type. Live traffic never falls back to the memory limit. (The Upstash client on its own lets requests through on a timeout; `lib/rateLimit.ts` turns that into a refusal.)
+- **Practice site.** A deployment with `MOCK_VERDICT=true` needs neither the key nor Upstash. One that serves live verdicts without Upstash returns 503 for every case.
 
 Not a real court. Extremely binding anyway.

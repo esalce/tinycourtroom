@@ -10,6 +10,9 @@
  *   both variables set. Missing or partial settings fail closed, unless
  *   TINYCOURT_ALLOW_MEMORY_RATE_LIMIT=true opts in to the per-instance
  *   memory limit (for a private `next start` on your own machine).
+ * - The opt-in is ignored on a hosted platform (Vercel sets VERCEL on every
+ *   deployment, preview or production), so copying it into hosted settings
+ *   cannot bypass the shared limit. Hosted live traffic needs Upstash.
  *
  * Messages and logs name variables, never their values.
  */
@@ -25,11 +28,22 @@ export function isPracticeMode(env: Env): boolean {
   return env.MOCK_VERDICT === "true";
 }
 
+/** The hosting platform this server runs on, or null for your own machine. */
+export function hostedPlatform(env: Env): string | null {
+  return isSet(env.VERCEL) ? "Vercel" : null;
+}
+
+/** The memory opt-in counts only off-platform, and only as exactly "true". */
+export function memoryOptInAccepted(env: Env): boolean {
+  return env[MEMORY_OPT_IN] === "true" && hostedPlatform(env) === null;
+}
+
 export type RateLimitPlan =
   | { kind: "upstash"; url: string; token: string }
   /** `warning` is logged once when set. */
   | { kind: "memory"; warning: string | null }
-  | { kind: "unavailable"; missing: string[] };
+  /** `optInIgnored` names the platform when the memory opt-in was set but refused there. */
+  | { kind: "unavailable"; missing: string[]; optInIgnored: string | null };
 
 export function planRateLimit(env: Env): RateLimitPlan {
   const missing = UPSTASH_VARS.filter((name) => !isSet(env[name]));
@@ -38,7 +52,10 @@ export function planRateLimit(env: Env): RateLimitPlan {
   }
   const production = env.NODE_ENV === "production";
   const live = !isPracticeMode(env);
-  if (production && live && env[MEMORY_OPT_IN] !== "true") return { kind: "unavailable", missing };
+  if (production && live && !memoryOptInAccepted(env)) {
+    const platform = hostedPlatform(env);
+    return { kind: "unavailable", missing, optInIgnored: env[MEMORY_OPT_IN] === "true" ? platform : null };
+  }
 
   const partial = missing.length < UPSTASH_VARS.length;
   const setName = UPSTASH_VARS.find((name) => !missing.includes(name));
@@ -78,7 +95,9 @@ export function checkServerConfig(env: Env): ConfigProblem | null {
       message: "The court is closed until its rate limit is set up.",
       log:
         `Refusing live verdicts in production: the shared rate limit is not configured (missing ${plan.missing.join(" and ")}). ` +
-        `Set both ${UPSTASH_VARS.join(" and ")}, or set ${MEMORY_OPT_IN}=true for a private run.`,
+        (plan.optInIgnored
+          ? `${MEMORY_OPT_IN} is ignored on ${plan.optInIgnored}: hosted live traffic needs ${UPSTASH_VARS.join(" and ")}, or set MOCK_VERDICT=true for practice mode.`
+          : `Set both ${UPSTASH_VARS.join(" and ")}, or set ${MEMORY_OPT_IN}=true for a private run on your own machine.`),
     };
   }
   return null;

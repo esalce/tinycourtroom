@@ -29,6 +29,51 @@ export function createMemoryLimiter(max = CASES_PER_HOUR, windowMs = 60 * 60 * 1
   };
 }
 
+/** Thrown when the shared limiter cannot give an answer. The handler fails closed on it. */
+export class RateLimitUnavailableError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "RateLimitUnavailableError";
+  }
+}
+
+/** How long to wait for Upstash before refusing the case. */
+export const UPSTASH_TIMEOUT_MS = 5_000;
+
+interface UpstashLike {
+  limit(key: string): Promise<{ success: boolean; reset: number; reason?: string }>;
+}
+
+/**
+ * Adapts an Upstash Ratelimit so an unanswered Redis fails closed.
+ * Upstash's own timeout resolves `success: true, reason: "timeout"`, which
+ * would let every request through while Redis is unreachable; this turns that
+ * into an error instead. Errors from Redis itself are passed on as they are.
+ */
+export function failClosedUpstash(rl: UpstashLike): RateLimiter {
+  return {
+    async limit(key) {
+      const res = await rl.limit(key);
+      if (res.reason === "timeout") throw new RateLimitUnavailableError("The shared rate limit did not answer in time.");
+      return { success: res.success, reset: res.reset };
+    },
+  };
+}
+
+export function createUpstashLimiter(
+  url: string,
+  token: string,
+  opts: { timeoutMs?: number; retries?: number } = {},
+): RateLimiter {
+  const rl = new Ratelimit({
+    redis: new Redis({ url, token, ...(opts.retries === undefined ? {} : { retry: { retries: opts.retries } }) }),
+    limiter: Ratelimit.slidingWindow(CASES_PER_HOUR, "1 h"),
+    prefix: "tinycourt",
+    timeout: opts.timeoutMs ?? UPSTASH_TIMEOUT_MS,
+  });
+  return failClosedUpstash(rl);
+}
+
 let limiter: RateLimiter | null = null;
 
 /**
@@ -44,12 +89,9 @@ export function getRateLimiter(env: Env = process.env): RateLimiter {
     throw new Error(`Shared rate limit not configured (missing ${plan.missing.join(" and ")}).`);
   }
   if (plan.kind === "upstash") {
-    const rl = new Ratelimit({
-      redis: new Redis({ url: plan.url, token: plan.token }),
-      limiter: Ratelimit.slidingWindow(CASES_PER_HOUR, "1 h"),
-      prefix: "tinycourt",
-    });
-    limiter = { limit: (key) => rl.limit(key) };
+    // Once Upstash is configured it is the only limiter: an outage fails
+    // closed (see failClosedUpstash) and never falls back to memory.
+    limiter = createUpstashLimiter(plan.url, plan.token);
   } else {
     if (plan.warning) console.warn(`[tinycourt] ${plan.warning}`);
     limiter = createMemoryLimiter();

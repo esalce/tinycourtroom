@@ -3,6 +3,8 @@ import {
   MEMORY_OPT_IN,
   checkServerConfig,
   createConfigCheck,
+  hostedPlatform,
+  memoryOptInAccepted,
   planRateLimit,
   type Env,
 } from "@/lib/serverConfig";
@@ -31,6 +33,7 @@ describe("planRateLimit", () => {
     expect(planRateLimit(prodLive())).toEqual({
       kind: "unavailable",
       missing: ["UPSTASH_REDIS_REST_URL", "UPSTASH_REDIS_REST_TOKEN"],
+      optInIgnored: null,
     });
   });
 
@@ -39,7 +42,7 @@ describe("planRateLimit", () => {
     ["only the token", { UPSTASH_REDIS_REST_TOKEN: TOKEN }, "UPSTASH_REDIS_REST_URL"],
     ["a blank token", { UPSTASH_REDIS_REST_URL: URL, UPSTASH_REDIS_REST_TOKEN: "   " }, "UPSTASH_REDIS_REST_TOKEN"],
   ])("production live traffic with %s is unavailable, naming the missing one", (_label, vars, missing) => {
-    expect(planRateLimit(prodLive(vars))).toEqual({ kind: "unavailable", missing: [missing] });
+    expect(planRateLimit(prodLive(vars))).toEqual({ kind: "unavailable", missing: [missing], optInIgnored: null });
   });
 
   it("development falls back to memory silently when nothing is set", () => {
@@ -118,6 +121,53 @@ describe("checkServerConfig", () => {
 
   it("the opt-in lets a private production run use the memory limit", () => {
     expect(checkServerConfig(prodLive({ [MEMORY_OPT_IN]: "true" }))).toBeNull();
+  });
+});
+
+describe("the memory opt-in on a hosted platform", () => {
+  const onVercel = (vercelEnv: string, over: Env = {}) => prodLive({ VERCEL: "1", VERCEL_ENV: vercelEnv, ...over });
+
+  it("is honoured off-platform, for a private `next start` on your own machine", () => {
+    expect(memoryOptInAccepted(prodLive({ [MEMORY_OPT_IN]: "true" }))).toBe(true);
+    expect(hostedPlatform(prodLive())).toBeNull();
+    expect(checkServerConfig(prodLive({ [MEMORY_OPT_IN]: "true" }))).toBeNull();
+  });
+
+  it.each(["production", "preview"])("is ignored on Vercel %s, which then fails closed without Upstash", (vercelEnv) => {
+    const env = onVercel(vercelEnv, { [MEMORY_OPT_IN]: "true" });
+    expect(hostedPlatform(env)).toBe("Vercel");
+    expect(memoryOptInAccepted(env)).toBe(false);
+    expect(planRateLimit(env)).toEqual({
+      kind: "unavailable",
+      missing: ["UPSTASH_REDIS_REST_URL", "UPSTASH_REDIS_REST_TOKEN"],
+      optInIgnored: "Vercel",
+    });
+    const problem = checkServerConfig(env);
+    expect(problem).toMatchObject({ code: "misconfigured", status: 503 });
+    expect(problem!.log).toContain(`${MEMORY_OPT_IN} is ignored on Vercel`);
+    expect(problem!.log).toContain("MOCK_VERDICT=true");
+    noSecrets(problem!.log);
+    noSecrets(problem!.message);
+  });
+
+  it("is ignored even with a partial Upstash configuration on Vercel", () => {
+    const plan = planRateLimit(onVercel("production", { [MEMORY_OPT_IN]: "true", UPSTASH_REDIS_REST_URL: URL }));
+    expect(plan).toEqual({ kind: "unavailable", missing: ["UPSTASH_REDIS_REST_TOKEN"], optInIgnored: "Vercel" });
+  });
+
+  it("does not change a fully configured Vercel deployment: Upstash is used", () => {
+    expect(planRateLimit(onVercel("production", { [MEMORY_OPT_IN]: "true", ...full })).kind).toBe("upstash");
+    expect(checkServerConfig(onVercel("production", full))).toBeNull();
+  });
+
+  it("leaves the practice site working on Vercel without a key or Upstash", () => {
+    const env: Env = { NODE_ENV: "production", VERCEL: "1", VERCEL_ENV: "production", MOCK_VERDICT: "true" };
+    expect(checkServerConfig(env)).toBeNull();
+    expect(planRateLimit(env).kind).toBe("memory");
+  });
+
+  it("logs nothing about the opt-in when it was not set", () => {
+    expect(checkServerConfig(onVercel("preview"))!.log).not.toContain(MEMORY_OPT_IN + " is ignored");
   });
 });
 
