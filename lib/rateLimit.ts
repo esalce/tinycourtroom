@@ -1,5 +1,6 @@
 import { Ratelimit } from "@upstash/ratelimit";
 import { Redis } from "@upstash/redis";
+import { planRateLimit, type Env } from "./serverConfig";
 
 export const CASES_PER_HOUR = 10;
 
@@ -29,26 +30,28 @@ export function createMemoryLimiter(max = CASES_PER_HOUR, windowMs = 60 * 60 * 1
 }
 
 let limiter: RateLimiter | null = null;
-let warned = false;
 
-export function getRateLimiter(): RateLimiter {
+/**
+ * The shared limiter when Upstash is configured, else the in-memory one.
+ * The verdict route checks the configuration first (see serverConfig), so
+ * this never runs for live production traffic without Upstash; if it does,
+ * it throws rather than quietly falling back.
+ */
+export function getRateLimiter(env: Env = process.env): RateLimiter {
   if (limiter) return limiter;
-  const url = process.env.UPSTASH_REDIS_REST_URL;
-  const token = process.env.UPSTASH_REDIS_REST_TOKEN;
-  if (url && token) {
+  const plan = planRateLimit(env);
+  if (plan.kind === "unavailable") {
+    throw new Error(`Shared rate limit not configured (missing ${plan.missing.join(" and ")}).`);
+  }
+  if (plan.kind === "upstash") {
     const rl = new Ratelimit({
-      redis: new Redis({ url, token }),
+      redis: new Redis({ url: plan.url, token: plan.token }),
       limiter: Ratelimit.slidingWindow(CASES_PER_HOUR, "1 h"),
       prefix: "tinycourt",
     });
     limiter = { limit: (key) => rl.limit(key) };
   } else {
-    if (!warned && process.env.NODE_ENV === "production") {
-      console.warn(
-        "[tinycourt] UPSTASH_REDIS_REST_URL/TOKEN not set: using a per-instance in-memory rate limit.",
-      );
-      warned = true;
-    }
+    if (plan.warning) console.warn(`[tinycourt] ${plan.warning}`);
     limiter = createMemoryLimiter();
   }
   return limiter;

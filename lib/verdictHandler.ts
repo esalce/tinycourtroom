@@ -1,10 +1,13 @@
 import { CaseInputSchema, type ApiErrorBody, type ApiErrorCode, type CaseInput, type Verdict } from "./schema";
 import { clientIp, type RateLimiter } from "./rateLimit";
 import { classifyError } from "./verdictService";
+import type { ConfigProblem } from "./serverConfig";
 
 export interface VerdictDeps {
   limiter: RateLimiter;
   getVerdict: (input: CaseInput) => Promise<Verdict>;
+  /** Runs before the rate limit, so a misconfigured server never uses up a visitor's slots. */
+  checkConfig?: () => ConfigProblem | null;
 }
 
 function errorResponse(code: ApiErrorCode, message: string, status: number, headers?: HeadersInit) {
@@ -27,7 +30,19 @@ export async function handleVerdictRequest(req: Request, deps: VerdictDeps): Pro
     return errorResponse("invalid_input", first, 400);
   }
 
-  const { success, reset } = await deps.limiter.limit(clientIp(req.headers));
+  const problem = deps.checkConfig?.() ?? null;
+  if (problem) return errorResponse(problem.code, problem.message, problem.status);
+
+  let success: boolean;
+  let reset: number;
+  try {
+    ({ success, reset } = await deps.limiter.limit(clientIp(req.headers)));
+  } catch (err) {
+    // Fail closed: no verdict without a working rate limit. Log only the error
+    // type: a network error's message can carry the Redis host.
+    console.error(`[tinycourt] rate limiter failed (${err instanceof Error ? err.name : typeof err}); refusing the case.`);
+    return errorResponse("upstream", "The court is very busy right now. Please try again shortly.", 503);
+  }
   if (!success) {
     const retryAfter = Math.max(1, Math.ceil((reset - Date.now()) / 1000));
     return errorResponse(

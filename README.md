@@ -20,7 +20,10 @@ Open http://localhost:3000.
 | `ANTHROPIC_MODEL` | Defaults to `claude-sonnet-5-5`. Try `claude-haiku-5-5` if speed or cost matter more than comedy. |
 | `ANTHROPIC_EFFORT` | `medium` (default), `low` or `high`. Lower is faster; higher reasons more carefully. |
 | `MOCK_VERDICT` | `true` returns canned verdicts with no API call, for animation work. |
-| `UPSTASH_REDIS_REST_URL` / `UPSTASH_REDIS_REST_TOKEN` | Shared store for the 10-cases-per-hour IP rate limit. Without them the limit is per-instance memory only. |
+| `UPSTASH_REDIS_REST_URL` / `UPSTASH_REDIS_REST_TOKEN` | Shared store for the 10-cases-per-hour IP rate limit. Live verdicts in production require both: if either is missing, the API refuses with a 503 and logs which one. Development and `MOCK_VERDICT=true` fall back to a per-instance memory limit. |
+| `TINYCOURT_ALLOW_MEMORY_RATE_LIMIT` | `true` allows the memory limit for live verdicts in production. Only for a private `npm start` on your own machine, never a public deploy. |
+
+Configuration is checked before the rate limit, so a missing key or limiter never uses up a visitor's 10 cases.
 
 ### Mock mode test hooks
 
@@ -42,7 +45,8 @@ npm run build
 
 ```
 app/page.tsx                  -> <Courtroom/> (client)
-app/api/verdict/route.ts      -> lib/verdictHandler (rate limit, validate, call judge)
+app/api/verdict/route.ts      -> lib/verdictHandler (validate, check config, rate limit, call judge)
+lib/serverConfig.ts           -> which config live verdicts need; fail closed in production
 components/                   Scene, Character, JuryBox, SpeechBubble, CaseForm,
                               VerdictDocument, VerdictLayer, SceneControls, layout
 animations/                   register (plugins, once), idle, trial, deliberation,

@@ -113,10 +113,6 @@ export function classifyError(err: unknown): VerdictError {
   return new VerdictError("upstream", "Something went wrong in chambers.", 500);
 }
 
-export function isMockMode(): boolean {
-  return process.env.MOCK_VERDICT === "true";
-}
-
 export async function mockVerdict(input: CaseInput, delayMs = 1800): Promise<Verdict> {
   await new Promise((r) => setTimeout(r, delayMs));
   if (input.dispute.includes("[fail]")) {

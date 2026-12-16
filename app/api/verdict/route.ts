@@ -1,15 +1,21 @@
 import { handleVerdictRequest } from "@/lib/verdictHandler";
 import { getRateLimiter } from "@/lib/rateLimit";
-import { getClient, isMockMode, mockVerdict, requestVerdict } from "@/lib/verdictService";
+import { createConfigCheck, isPracticeMode } from "@/lib/serverConfig";
+import { getClient, mockVerdict, requestVerdict } from "@/lib/verdictService";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-// Two 20s attempts plus overhead.
+// One 50 s attempt at the Claude API (REQUEST_TIMEOUT_MS) plus overhead.
 export const maxDuration = 60;
+
+const checkConfig = createConfigCheck(() => process.env, (message) => console.error(message));
+// Created on first use, after the configuration check has passed.
+const limiter = { limit: (key: string) => getRateLimiter().limit(key) };
 
 export async function POST(req: Request) {
   return handleVerdictRequest(req, {
-    limiter: getRateLimiter(),
-    getVerdict: (input) => (isMockMode() ? mockVerdict(input) : requestVerdict(input, getClient())),
+    checkConfig,
+    limiter,
+    getVerdict: (input) => (isPracticeMode(process.env) ? mockVerdict(input) : requestVerdict(input, getClient())),
   });
 }

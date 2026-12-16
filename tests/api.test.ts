@@ -10,7 +10,8 @@ import {
   requestVerdict,
   type VerdictClient,
 } from "@/lib/verdictService";
-import { CASES_PER_HOUR, clientIp, createMemoryLimiter, type RateLimiter } from "@/lib/rateLimit";
+import { CASES_PER_HOUR, clientIp, createMemoryLimiter, getRateLimiter, type RateLimiter } from "@/lib/rateLimit";
+import { checkServerConfig, type Env } from "@/lib/serverConfig";
 import { mockModelVerdict } from "@/lib/mockVerdict";
 import { JUDGE_IDS } from "@/lib/judges";
 import { VERDICT_LIMITS, VerdictSchema, WEIGHTS, finalizeVerdict, type CaseInput, type ModelVerdict, type Verdict } from "@/lib/schema";
@@ -179,6 +180,96 @@ describe("handleVerdictRequest", () => {
     const d = deps();
     await handleVerdictRequest(post(JSON.stringify({ ...input, dispute: "  " + input.dispute + "  " })), d);
     expect(d.getVerdict).toHaveBeenCalledWith(input);
+  });
+});
+
+describe("handleVerdictRequest: configuration is checked before the rate limit", () => {
+  const misconfigured = (env: Env) => () => checkServerConfig(env);
+  const prodNoUpstash: Env = { NODE_ENV: "production", ANTHROPIC_API_KEY: "sk-ant-api03-SECRET" };
+
+  it.each([
+    ["malformed JSON", "{not json"],
+    ["an empty object", "{}"],
+    ["a too-short dispute", JSON.stringify({ ...input, dispute: "abc" })],
+  ])("%s -> 400, before the config check and without using a slot", async (_label, body) => {
+    const limit = vi.fn(allow.limit);
+    const checkConfig = vi.fn(misconfigured({ NODE_ENV: "production" }));
+    const d = deps({ limiter: { limit }, checkConfig });
+    const res = await handleVerdictRequest(post(body), d);
+    expect(res.status).toBe(400);
+    expect((await res.json()).error.code).toBe("invalid_input");
+    expect(checkConfig).not.toHaveBeenCalled();
+    expect(limit).not.toHaveBeenCalled();
+    expect(d.getVerdict).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["no API key", { NODE_ENV: "production", UPSTASH_REDIS_REST_URL: "u", UPSTASH_REDIS_REST_TOKEN: "t" }, 500],
+    ["no Upstash in production", prodNoUpstash, 503],
+    ["only the Upstash URL in production", { ...prodNoUpstash, UPSTASH_REDIS_REST_URL: "u" }, 503],
+    ["only the Upstash token in production", { ...prodNoUpstash, UPSTASH_REDIS_REST_TOKEN: "t" }, 503],
+  ] as const)("%s -> %i misconfigured, and no slot is used", async (_label, env, status) => {
+    const limit = vi.fn(allow.limit);
+    const d = deps({ limiter: { limit }, checkConfig: misconfigured(env) });
+    const res = await handleVerdictRequest(post(JSON.stringify(input)), d);
+    expect(res.status).toBe(status);
+    const body = await res.json();
+    expect(body.error.code).toBe("misconfigured");
+    expect(JSON.stringify(body)).not.toContain("SECRET");
+    expect(limit).not.toHaveBeenCalled();
+    expect(d.getVerdict).not.toHaveBeenCalled();
+  });
+
+  it("a misconfigured server never uses up a visitor's slots", async () => {
+    const limiter = createMemoryLimiter(2, 60_000);
+    const limit = vi.fn(limiter.limit);
+    let env: Env = prodNoUpstash;
+    const d = deps({ limiter: { limit }, checkConfig: () => checkServerConfig(env) });
+    for (let i = 0; i < 5; i++) expect((await handleVerdictRequest(post(JSON.stringify(input)), d)).status).toBe(503);
+    expect(limit).not.toHaveBeenCalled();
+    // Once fixed, the visitor still has their full allowance.
+    env = { ...prodNoUpstash, UPSTASH_REDIS_REST_URL: "u", UPSTASH_REDIS_REST_TOKEN: "t" };
+    expect((await handleVerdictRequest(post(JSON.stringify(input)), d)).status).toBe(200);
+    expect((await handleVerdictRequest(post(JSON.stringify(input)), d)).status).toBe(200);
+    expect((await handleVerdictRequest(post(JSON.stringify(input)), d)).status).toBe(429);
+  });
+
+  it("practice mode in production is served with no key and no Upstash", async () => {
+    const limit = vi.fn(allow.limit);
+    const d = deps({ limiter: { limit }, checkConfig: misconfigured({ NODE_ENV: "production", MOCK_VERDICT: "true" }) });
+    expect((await handleVerdictRequest(post(JSON.stringify(input)), d)).status).toBe(200);
+    expect(limit).toHaveBeenCalledTimes(1);
+  });
+
+  it("a failing rate limiter fails closed with a 503, no verdict, and nothing from the error in the body or log", async () => {
+    const leak = "fetch failed: https://secret-host.upstash.io?token=SECRET";
+    const d = deps({
+      limiter: {
+        limit: async () => {
+          throw new TypeError(leak);
+        },
+      },
+    });
+    const res = await handleVerdictRequest(post(JSON.stringify(input)), d);
+    expect(res.status).toBe(503);
+    const body = await res.json();
+    expect(body.error.code).toBe("upstream");
+    expect(JSON.stringify(body)).not.toMatch(/secret|upstash/i);
+    expect(d.getVerdict).not.toHaveBeenCalled();
+    const logged = vi.mocked(console.error).mock.calls.flat().map(String).join(" ");
+    expect(logged).toContain("rate limiter failed (TypeError)");
+    expect(logged).not.toMatch(/secret|upstash/i);
+  });
+});
+
+describe("getRateLimiter", () => {
+  it("refuses to build a limiter for live production traffic without Upstash, instead of quietly using memory", () => {
+    expect(() => getRateLimiter({ NODE_ENV: "production", ANTHROPIC_API_KEY: "k" })).toThrow(
+      /missing UPSTASH_REDIS_REST_URL and UPSTASH_REDIS_REST_TOKEN/,
+    );
+    expect(() => getRateLimiter({ NODE_ENV: "production", UPSTASH_REDIS_REST_TOKEN: "t" })).toThrow(
+      /missing UPSTASH_REDIS_REST_URL\)/,
+    );
   });
 });
 
