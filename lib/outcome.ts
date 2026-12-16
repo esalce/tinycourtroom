@@ -142,6 +142,23 @@ const CLAUSE_BREAK_CUT = /(?:;|(?<!\d):(?!\d)|\s[—–]\s|\b(?:but|while|wherea
 // A single full stop, ! or ? straight before a lower-case word: usually a sentence
 // whose next word lost its capital, sometimes an abbreviation not listed above.
 const SOFT_END = /(?:[!?]+|(?<!\.)\.(?!\.))(\s+)(?=\p{Ll})/gu;
+// Of those, a single full stop is also a cut point, unless the word before it is one
+// letter (an initial) or a short abbreviation that is followed by lower case mid-sentence.
+const LOWER_END = /(?<!\.)\.(?!\.)(\s+)(?=\p{Ll})/gu;
+// A full stop with no space before a capital, after a word: "Alice wins.Bob pays."
+const NO_SPACE_END = /(?<=\p{L}\p{L})\.()(?=\p{Lu})/gu;
+const MID_ABBREVIATION = new Set(
+  ("al approx ca cf viz fig figs inc co corp ltd llc vol vols ch pp pg ft oz lb lbs min mins hr hrs sec secs " +
+    "dept est govt misc ref sq wk wks yr yrs mo mos ave rd blvd mt gen gov sen rep rev sgt capt col lt ed eds " +
+    "op cit ibid id seq esp incl nr tel ext").split(" "),
+);
+const endsMidAbbreviation = (before: string) => {
+  const word = /(?<!\p{L})(\p{L}+)$/u.exec(before)?.[1] ?? "";
+  return word.length === 1 || MID_ABBREVIATION.has(word.toLowerCase());
+};
+// A plain full stop straight after an initial or a short abbreviation ("J. Bob", "Acme Co. Bob").
+const afterMidAbbreviation = (guard: string, end: number) =>
+  guard[end - 1] === "." && /\p{L}/u.test(guard[end - 2] ?? "") && endsMidAbbreviation(guard.slice(0, end - 1));
 
 type Range = [number, number];
 type Cut = [number, number]; // end of one piece, start of the next
@@ -172,11 +189,15 @@ const nonBlank = (masked: string) => ([a, b]: Range) => masked.slice(a, b).trim(
  * out of the holding or conclusion. Found on the masked copy with abbreviation
  * dots hidden, so a name ("Yahoo! Inc.") or "a.m." never ends one; a break
  * needs . ! or ? (and any closing quotes or brackets), space, then a character
- * that is not lower case.
+ * that is not lower case; or a single full stop before a lower-case word, or
+ * straight before a capital with no space ("wins.Bob"), unless it follows an
+ * initial or a short abbreviation ("et al. were"), so no fragment is left there.
  */
 function sentenceRanges(masked: string): Range[] {
   const guard = guardDots(masked);
-  return splitAt([0, masked.length], cutsOf(guard, [0, masked.length], SENTENCE_END)).filter(nonBlank(masked));
+  const all: Range = [0, masked.length];
+  const lower = [...cutsOf(guard, all, LOWER_END), ...cutsOf(guard, all, NO_SPACE_END)].filter(([end]) => !afterMidAbbreviation(guard, end));
+  return splitAt(all, [...cutsOf(guard, all, SENTENCE_END), ...lower]).filter(nonBlank(masked));
 }
 
 /**
@@ -184,11 +205,11 @@ function sentenceRanges(masked: string): Range[] {
  * cutting above leaves alone. "a.m.", "p.m." and "etc." end a piece before a
  * capitalised word that does not carry the time on (a party's name counts as
  * capitalised, however it was typed); a single . ! or ? ends one before a
- * lower-case word.
+ * lower-case word (not after an initial or short abbreviation: "approx. not").
  */
 function pieceRanges(masked: string, range: Range): Range[] {
   const guard = guardDots(masked);
-  const cuts = cutsOf(guard, range, SOFT_END);
+  const cuts = cutsOf(guard, range, SOFT_END).filter(([end]) => !afterMidAbbreviation(guard, end));
   const [a, b] = range;
   for (const m of masked.slice(a, b).matchAll(ABBREVIATION)) {
     if (!MAY_END.test(m[0])) continue;
@@ -246,7 +267,56 @@ function usedAsWords(text: string, masked: string, spans: PartySpan[], [a, b]: R
   return words;
 }
 
-function clauseContradicts(text: string, masked: string, allSpans: PartySpan[], [a, b]: Range, winner: Winner): boolean {
+// A bracketed citation: "(see Bob)", "(see e.g. Bob)", "[cf. Bob's receipt]". A party named
+// there is cited, not described, so it does not count for the clause around it.
+const CITATION = /[(\[]\s*(?:see(?:\s+also)?|but\s+see|cf\.?|compare|contra)(?![\p{L}\p{N}])[^()[\]]*[)\]]/giu;
+
+/**
+ * A clause, with any bracketed citation inside it read on its own: the
+ * citation is blanked to a run of X in the clause (so the words either side
+ * cannot join), and its names do not count there; the citation's own words are
+ * then read as a clause of their own, with its own names.
+ */
+function clauseContradicts(text: string, masked: string, spans: PartySpan[], [a, b]: Range, winner: Winner): boolean {
+  const cites = [...masked.slice(a, b).matchAll(CITATION)].map((m): Range => [a + m.index, a + m.index + m[0].length]);
+  if (!cites.length) return readClause(text, masked, spans, [a, b], winner);
+  let outer = masked;
+  for (const [x, y] of cites) outer = outer.slice(0, x) + "X".repeat(y - x) + outer.slice(y);
+  const outside = spans.filter((s) => !cites.some(([x, y]) => x <= s.start && s.end <= y));
+  return (
+    readClause(text, outer, outside, [a, b], winner) ||
+    cites.some(([x, y]) => readClause(text, masked, spans, [x + 1, y - 1], winner))
+  );
+}
+
+// Anywhere a sentence might end: . ! or ? (abbreviation dots included, decimals not), then any
+// closing marks, optional space and opening marks, then a letter or digit.
+const MAYBE_END = /(?:(?<!\d)\.|\.(?!\d)|[!?])+["'”’)\]]*\s*["'“‘(\[]*(?=[\p{L}\p{N}])/gu;
+// Words that refer to someone without naming them.
+const UNNAMED = /\b(?:he|she|they|him|her|them|his|hers|their|theirs|the\s+(?:man|woman|guy|girl|boy|person|accused|other|others|culprit|roommate|neighbou?r))\b/i;
+
+/**
+ * Whether a guilt phrase at `at` may have left the plaintiff behind: after the
+ * last place before it where a sentence might end, nothing names the
+ * plaintiff, and either someone is referred to without a name ("…2 a.m. Today
+ * he is not guilty") or a new capitalised word starts there that does not carry
+ * a time on ("Alice wins.Not guilty"). Then the plaintiff's exemption does not
+ * cover it, because the check errs towards "yes" when it cannot tell who a
+ * phrase is about.
+ */
+function detached(read: string, spans: PartySpan[], a: number, at: number): boolean {
+  let from = -1;
+  // Search the whole clause: a boundary straight before the phrase needs the phrase as its lookahead.
+  for (const m of read.slice(a).matchAll(MAYBE_END)) if (a + m.index + m[0].length <= at) from = a + m.index + m[0].length;
+  if (from < 0) return false;
+  if (spans.some((s) => s.role === "P" && s.start >= from && s.end <= at)) return false;
+  const seg = read.slice(from, at);
+  if (UNNAMED.test(seg)) return true;
+  const first = /^(\p{Lu}\p{L}*)/u.exec(read.slice(from))?.[1]; // the word that starts there, even if the phrase itself starts it
+  return !!first && !/^X+$/.test(first) && !CONTINUES_TIME.test(first);
+}
+
+function readClause(text: string, masked: string, allSpans: PartySpan[], [a, b]: Range, winner: Winner): boolean {
   const words = usedAsWords(text, masked, allSpans, [a, b]);
   const spans = allSpans.filter((s) => !words.has(s));
   let read = masked;
@@ -255,14 +325,15 @@ function clauseContradicts(text: string, masked: string, allSpans: PartySpan[], 
   // A clause about the plaintiff alone: names the plaintiff and not the defendant (or a shared name).
   const exempt = winner !== "both_guilty" && roles.has("P") && !roles.has("D") && !roles.has("X");
   const clause = read.slice(a, b);
+  const blank = (m: string) => "X".repeat(m.length); // same length, so positions stay those of `read`
   // Whole-group statements first, then remove them so their words are not read twice.
   const groupGuilty = new RegExp(NOBODY_INNOCENT.source, "i").test(clause);
   const groupNotGuilty = new RegExp(NOBODY_GUILTY.source, "i").test(clause);
-  const rest = clause.replace(NOBODY_INNOCENT, " ").replace(NOBODY_GUILTY, " ");
-  const notGuilty = groupNotGuilty || new RegExp(NOT_GUILTY.source, "i").test(rest);
-  const guilty = groupGuilty || new RegExp(GUILTY.source, "i").test(rest.replace(NOT_GUILTY, " "));
-  if (winner === "defendant" && guilty && !(exempt && !groupGuilty)) return true;
-  if (winner !== "defendant" && notGuilty && !(exempt && !groupNotGuilty)) return true;
+  const rest = clause.replace(NOBODY_INNOCENT, blank).replace(NOBODY_GUILTY, blank);
+  // A phrase counts unless the clause is about the plaintiff alone and the phrase is still attached to them.
+  const counts = (re: RegExp, t: string) => [...t.matchAll(re)].some((m) => !exempt || detached(read, spans, a, a + m.index));
+  if (winner === "defendant" && (groupGuilty || counts(GUILTY, rest.replace(NOT_GUILTY, blank)))) return true;
+  if (winner !== "defendant" && (groupNotGuilty || counts(NOT_GUILTY, rest))) return true;
   return false;
 }
 

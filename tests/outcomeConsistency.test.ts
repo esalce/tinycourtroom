@@ -448,6 +448,97 @@ describe("a party named with an outcome word: each use is read as the party or a
   });
 });
 
+describe("a party named inside a bracketed citation is cited, not described", () => {
+  it.each([
+    // [text, winner, contradicts]
+    ["Alice is not guilty (see e.g. Bob). Bob is guilty.", "plaintiff", false], // regression vs the first prototype
+    ["Alice is not guilty (see Bob). Bob is guilty.", "plaintiff", false],
+    ["Alice is not guilty (cf. Bob's receipt).", "plaintiff", false],
+    ["Alice is not guilty [see also Bob's notes].", "plaintiff", false],
+    ["Alice is guilty of nagging (see Bob).", "defendant", false],
+    // Converse: everything else still counts.
+    ["Bob is not guilty (see Alice).", "plaintiff", true],
+    ["Bob is guilty (see Alice).", "defendant", true],
+    ["Alice (and Bob) are not guilty.", "plaintiff", true],
+    ["Alice and others (e.g. Bob) are not guilty.", "plaintiff", true],
+    ["Alice, like Bob, is not guilty.", "plaintiff", true],
+    ["Alice is not guilty (see Bob, who is not guilty).", "plaintiff", true],
+    ["Alice is guilty of nagging (see Bob, who is guilty).", "defendant", true],
+    ["Alice is not guilty (see Bob) and Bob is not guilty either.", "plaintiff", true],
+    ["Alice is not guilty (seeing Bob).", "plaintiff", true], // "seeing" is not a citation
+    ["Alice is not guilty (Bob, see above).", "plaintiff", true], // must start with the signal
+  ] as const)("%j with %s winning -> %s", (text, winner, contradicts) => {
+    expect(contradictsWinner(text, winner, AB)).toBe(contradicts);
+  });
+
+  it("blanking a citation never joins the words either side into a verdict", () => {
+    for (const t of ["Bob is not (see Alice) guilty.", "Bob is (see Alice) not guilty."]) {
+      expect(contradictsWinner(t, "plaintiff", AB), t).toBe(contradictsWinner(t.replace(/\(see Alice\)/, "Zed"), "plaintiff", AB));
+    }
+    expect(contradictsWinner("Bob is (see Alice) not guilty.", "plaintiff", AB)).toBe(true);
+  });
+
+  it("the written opinion keeps the cited sentence exactly and drops a contradicting one", () => {
+    const text = "Alice is not guilty (see e.g. Bob). Bob is not guilty. Pay up.";
+    expect(consistentSentences(text, "plaintiff", AB, "F")).toBe("Alice is not guilty (see e.g. Bob). Pay up.");
+  });
+});
+
+describe("a guilt phrase after a possible sentence end is not covered by the plaintiff's exemption when it may be about someone else", () => {
+  it.each([
+    // [text, winner, contradicts]: after a place where a sentence might end, the phrase refers to someone unnamed.
+    ["Alice brought plates, cups, etc. Today he is not guilty.", "plaintiff", true],
+    ["Alice left at 2 a.m. Tonight the court finds him not guilty.", "plaintiff", true],
+    ["Alice left at 2 a.m. 2 hours later he was found not guilty.", "plaintiff", true],
+    ["Alice left at 2 a.m. (He is innocent.)", "plaintiff", true],
+    ['Alice left at 2 a.m. "He is innocent," said the judge.', "plaintiff", true],
+    ['Alice said "no." he is not guilty.', "plaintiff", true],
+    ["Alice wins (really.) he is innocent.", "plaintiff", true],
+    ["Alice waited... he is not guilty.", "plaintiff", true],
+    ["Alice wins.He is not guilty.", "plaintiff", true],
+    ["Alice wins.he is not guilty.", "plaintiff", true],
+    ["Alice called Dr. He is not guilty.", "plaintiff", true],
+    ["Alice, e.g. He is not guilty.", "plaintiff", true],
+    ["Alice is right, i.e. the man is not guilty.", "plaintiff", true],
+    ['Alice said "no." he is guilty.', "defendant", true],
+    ["Alice wins.He is guilty.", "defendant", true],
+    ["Alice left at 2 a.m. Today he is guilty.", "defendant", true],
+    // Converse: still attached to the plaintiff, so still consistent.
+    ["Alice is not guilty.Bob is guilty.", "plaintiff", false],
+    ["Alice said she is not guilty.", "plaintiff", false],
+    ["Dr. Alice said she is not guilty.", "plaintiff", false],
+    ["Alice, at 2 a.m., is not guilty.", "plaintiff", false],
+    ["Alice at 2 a.m. is not guilty.", "plaintiff", false],
+    ["Alice left at 2 a.m. and is not guilty.", "plaintiff", false],
+    ["Alice left at 2 a.m. Tuesday and is not guilty.", "plaintiff", false],
+    ["Alice, e.g. at home, is not guilty.", "plaintiff", false],
+    ["Alice is approx. not guilty.", "plaintiff", false],
+    ["Alice left at 2 a.m. Today Alice is not guilty.", "plaintiff", false],
+    ["Alice wins (really.) Alice is not guilty.", "plaintiff", false],
+    ["Alice waited... and is not guilty.", "plaintiff", false],
+    ["Alice ate 2.5 cakes and is not guilty.", "plaintiff", false],
+    ["Alice is guilty of nagging at 2 a.m. and that is all.", "defendant", false],
+    ["Alice, e.g. at home, is guilty of nagging.", "defendant", false],
+    ["Alice is guilty.Bob is not guilty.", "defendant", false],
+    // A capitalised word after a hidden boundary, with no name or pronoun: the verdict is about no one named.
+    ["Alice called Dr. Not guilty, said the court.", "plaintiff", true],
+    ["Alice left at 2 a.m. Tuesday, not guilty of anything.", "plaintiff", false],
+    // Both ellipsis forms: three full stops are a possible end, the single character is not (as on 2c30b38).
+    ["Alice waited\u2026 she is not guilty.", "plaintiff", false],
+    ["Alice waited\u2026 and is not guilty.", "plaintiff", false],
+    ["Alice waited... and she is not guilty.", "plaintiff", true],
+  ] as const)("%j with %s winning -> %s", (text, winner, contradicts) => {
+    expect(contradictsWinner(text, winner, AB)).toBe(contradicts);
+  });
+
+  it("the written opinion keeps valid sentences around these exactly", () => {
+    expect(consistentSentences("Alice ate it. no one is guilty.", "plaintiff", AB, "F")).toBe("Alice ate it.");
+    expect(consistentSentences("Alice wins.He is not guilty. Pay up.", "plaintiff", AB, "F")).toBe("Alice wins. Pay up.");
+    const kept = "Alice is not guilty.Bob is guilty.";
+    expect(consistentSentences(kept, "plaintiff", AB, "F")).toBe(kept);
+  });
+});
+
 describe("mixed clauses: a consistent clause never hides a contradicting one", () => {
   it.each([
     "Alice is not guilty, and Bob is not guilty either.",
@@ -640,14 +731,50 @@ describe("abbreviations, times and decimals do not split a sentence", () => {
     expect(contradictsWinner(text, "plaintiff", AB)).toBe(true);
   });
 
-  it("a lower-case start is never a cut point, but is read as a separate piece", () => {
-    expect(sentences("Alice is fine. it is not over.")).toEqual(["Alice is fine. it is not over."]);
-    expect(contradictsWinner("Alice is fine. bob is not guilty.", "plaintiff", AB)).toBe(true);
-    // A known party's name starts a sentence however it is typed, so there the full stop is a cut point
-    // and the consistent sentence before it is kept whole.
+  it("a single full stop before a lower-case word is a cut point, except after an initial or a short abbreviation", () => {
+    expect(sentences("Alice is fine. it is not over.")).toEqual(["Alice is fine.", "it is not over."]);
     expect(sentences("Alice is fine. bob is not guilty.", AB)).toEqual(["Alice is fine.", "bob is not guilty."]);
+    expect(sentences("Bob et al. were not guilty.")).toEqual(["Bob et al. were not guilty."]);
+    expect(sentences("Alice ate approx. two cakes, cf. the receipt.")).toEqual(["Alice ate approx. two cakes, cf. the receipt."]);
+    expect(sentences("Ask J. smith first.")).toEqual(["Ask J. smith first."]);
+    // An ellipsis, ? or ! before a lower-case word is read as a boundary but never cut at.
+    expect(sentences("Bob is not guilty... it seems.")).toEqual(["Bob is not guilty... it seems."]);
+    expect(sentences("Guilty? not at all.")).toEqual(["Guilty? not at all."]);
+    expect(contradictsWinner("Alice is fine. bob is not guilty.", "plaintiff", AB)).toBe(true);
+  });
+
+  it("regression vs the first prototype: a valid sentence before a lower-case start is kept", () => {
+    expect(consistentSentences("Alice ate. it was Bob who is not guilty. Pay up.", "plaintiff", AB, "F")).toBe("Alice ate. Pay up.");
+    expect(consistentSentences("Alice is fine. it is not guilty.", "plaintiff", AB, "F")).toBe("Alice is fine.");
     expect(consistentSentences("Alice is fine. bob is not guilty.", "plaintiff", AB, "F")).toBe("Alice is fine.");
-    expect(consistentSentences("Alice is fine. it is not guilty.", "plaintiff", AB, "F")).toBe("F");
+    expect(consistentSentences("Alice ate. it was Bob who is guilty. Pay up.", "plaintiff", AB, "F")).toBe("Alice ate. it was Bob who is guilty. Pay up.");
+  });
+
+  it("converse: where the stop is not a sentence end, the whole sentence goes and no fragment is left", () => {
+    expect(consistentSentences("Bob et al. were not guilty. Pay up.", "plaintiff", AB, "F")).toBe("Pay up.");
+    expect(consistentSentences("Ask J. smith, who says bob is not guilty. Pay up.", "plaintiff", AB, "F")).toBe("Pay up.");
+    expect(consistentSentences("Bob is not guilty... it seems. Pay up.", "plaintiff", AB, "F")).toBe("Pay up.");
+    expect(consistentSentences("Alice ate approx. two, so Bob is not guilty. Pay up.", "plaintiff", AB, "F")).toBe("Pay up.");
+    expect(consistentSentences("Bob et al. were guilty. Pay up.", "plaintiff", AB, "F")).toBe("Bob et al. were guilty. Pay up.");
+  });
+
+  it("before a capital, a full stop after one letter or a short abbreviation is cut as before (as 2c30b38 does)", () => {
+    expect(consistentSentences("Plan B. bob is not guilty. Pay up.", "plaintiff", AB, "F")).toBe("Plan B. Pay up.");
+    expect(consistentSentences("Plan B. Bob is not guilty. Pay up.", "plaintiff", AB, "F")).toBe("Plan B. Pay up.");
+    expect(consistentSentences("I got an A. Bob is not guilty. Pay up.", "plaintiff", AB, "F")).toBe("I got an A. Pay up.");
+    expect(consistentSentences("I work at Acme Co. Bob is not guilty. Pay up.", "plaintiff", AB, "F")).toBe("I work at Acme Co. Pay up.");
+    expect(contradictsWinner("Alice is not guilty at Acme Co. Bob is guilty.", "plaintiff", AB)).toBe(false);
+    expect(contradictsWinner("Alice works at Acme Co. Bob is not guilty.", "plaintiff", AB)).toBe(true);
+  });
+
+  it.each([
+    ["Alice ate. it was Bob who is not guilty.", true],
+    ["Alice ate. it was Bob who is guilty.", false],
+    ["Bob ate. alice is not guilty.", false],
+    ["Bob et al. were not guilty.", true],
+    ["Alice et al. were not guilty, and Bob too.", true],
+  ] as const)("plaintiff wins: lower-case starts %j -> %s", (text, contradicts) => {
+    expect(contradictsWinner(text, "plaintiff", AB)).toBe(contradicts);
   });
 
   it("the written opinion keeps an abbreviated sentence whole and drops only the contradicting one", () => {
@@ -671,19 +798,56 @@ describe("fully contradicted holding and conclusion", () => {
 
 describe("heuristic limits (pinned so they are known, not fixed)", () => {
   // Pre-existing: each gives the same wrong answer on 2c30b38. Not desired behaviour.
-  it("pre-existing miss: a non-party said to be guilty, in a clause naming only the plaintiff, is not attributed", () => {
-    expect(contradictsWinner("Alice says Bob is guilty.", "defendant", { plaintiff: "Alice", defendant: "Dan" })).toBe(false); // should be true
-    expect(contradictsWinner("Alice says Bob is Guilty.", "defendant", { plaintiff: "Alice", defendant: "Guilty" })).toBe(false); // should be true
-  });
-
-  it("pre-existing false alarm: commas do not split clauses, so a clause naming both parties loses the plaintiff exemption", () => {
-    expect(contradictsWinner("Alice is not guilty, and Bob is guilty.", "plaintiff", AB)).toBe(true); // should be false
-    expect(contradictsWinner("Innocent is not guilty, and Bob is guilty.", "plaintiff", { plaintiff: "Innocent", defendant: "Bob" })).toBe(true); // should be false
-  });
-
-  it("pre-existing miss: a time followed by the plaintiff's name inside a sentence is read as a sentence end", () => {
-    expect(contradictsWinner("Bob, by 2 a.m. Alice's guest, was not guilty.", "plaintiff", AB)).toBe(false); // should be true
-  });
+  // Known limitations of this check, written as the CORRECT expectation and skipped, so a future fix only removes
+  // `.skip`. The title gives what happens today on this tree and on 2c30b38. Nothing asserts the wrong output.
+  const KNOWN: { title: string; actual: () => unknown; expected: unknown }[] = [
+    {
+      title: '"Alice left at 2 a.m. Today she is not guilty." (plaintiff wins): expected false if "she" is Alice; actual true here and on 2c30b38 (ambiguous pronoun, flagged by the err-towards-yes policy)',
+      actual: () => contradictsWinner("Alice left at 2 a.m. Today she is not guilty.", "plaintiff", AB),
+      expected: false,
+    },
+    {
+      title: '"Alice waited\u2026 he is not guilty." (plaintiff wins): expected true; actual false here and on 2c30b38 (the single ellipsis character is not a possible sentence end, because treating it as one would newly flag "Alice waited\u2026 she is not guilty.")',
+      actual: () => contradictsWinner("Alice waited\u2026 he is not guilty.", "plaintiff", AB),
+      expected: true,
+    },
+    {
+      title: '"Ask J. Bob, who is not guilty. Pay up." kept text: expected "Pay up."; actual "Ask J. Pay up." here and on 2c30b38 (not cutting after an initial would drop "Plan B." from "Plan B. Bob is not guilty." instead)',
+      actual: () => consistentSentences("Ask J. Bob, who is not guilty. Pay up.", "plaintiff", AB, "F"),
+      expected: "Pay up.",
+    },
+    {
+      title: '"Acme Co. Bob is not guilty. Pay up." kept text: expected "Pay up."; actual "Acme Co. Pay up." here and on 2c30b38 (same trade-off as "I work at Acme Co.")',
+      actual: () => consistentSentences("Acme Co. Bob is not guilty. Pay up.", "plaintiff", AB, "F"),
+      expected: "Pay up.",
+    },
+    {
+      title: '"Alice says Bob is guilty." with defendant Dan (defendant wins): expected true; actual false here and on 2c30b38 (a non-party in a clause naming only the plaintiff)',
+      actual: () => contradictsWinner("Alice says Bob is guilty.", "defendant", { plaintiff: "Alice", defendant: "Dan" }),
+      expected: true,
+    },
+    {
+      title: '"Alice says Bob is Guilty." with defendant "Guilty" (defendant wins): expected true; actual false here and on 2c30b38 (same non-party limit)',
+      actual: () => contradictsWinner("Alice says Bob is Guilty.", "defendant", { plaintiff: "Alice", defendant: "Guilty" }),
+      expected: true,
+    },
+    {
+      title: '"Alice is not guilty, and Bob is guilty." (plaintiff wins): expected false; actual true here and on 2c30b38 (commas do not split clauses)',
+      actual: () => contradictsWinner("Alice is not guilty, and Bob is guilty.", "plaintiff", AB),
+      expected: false,
+    },
+    {
+      title: '"Innocent is not guilty, and Bob is guilty." with plaintiff "Innocent" (plaintiff wins): expected false; actual true here and on 2c30b38 (same comma limit)',
+      actual: () => contradictsWinner("Innocent is not guilty, and Bob is guilty.", "plaintiff", { plaintiff: "Innocent", defendant: "Bob" }),
+      expected: false,
+    },
+    {
+      title: '"Bob, by 2 a.m. Alice\'s guest, was not guilty." (plaintiff wins): expected true; actual false here and on 2c30b38 (a time before the plaintiff\'s name is read as a possible sentence end)',
+      actual: () => contradictsWinner("Bob, by 2 a.m. Alice's guest, was not guilty.", "plaintiff", AB),
+      expected: true,
+    },
+  ];
+  for (const k of KNOWN) it.skip(`KNOWN LIMITATION: ${k.title}`, () => expect(k.actual()).toEqual(k.expected));
 
   it("miss: a contradiction without guilt words is not caught", () => {
     expect(contradictsWinner("Eddie Loses the Dumpling Case", "plaintiff", EDDIE_SAM)).toBe(false);
