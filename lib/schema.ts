@@ -1,4 +1,4 @@
-import { consistentSentences, contradictsWinner, fallbackHeadline, fallbackHolding, fallbackLine, type Parties } from "./outcome";
+import { consistentSentences, contradictsWinner, fallbackConclusion, fallbackHeadline, fallbackHolding, fallbackLine, type Parties } from "./outcome";
 import { z } from "zod";
 import { JUDGE_IDS } from "./judges";
 
@@ -416,7 +416,7 @@ export function finalizeVerdict(raw: ModelVerdict, parties?: Parties): Verdict {
     findingsOfFact: findings.slice(0, 3),
     conclusion: (() => {
       const c = clampText(raw.conclusion ?? "", VERDICT_LIMITS.conclusion);
-      return c && consistentSentences(c, raw.winner, parties, fallbackHolding(raw.winner));
+      return c && consistentSentences(c, raw.winner, parties, fallbackConclusion(raw.winner));
     })(),
     citedPrecedent: clampText(raw.citedPrecedent ?? "", VERDICT_LIMITS.citedPrecedent),
     order,

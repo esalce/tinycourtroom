@@ -545,6 +545,25 @@ describe("mockVerdict", () => {
     }
   });
 
+  it("passes the filed names to the outcome check, as the live path does", async () => {
+    // Find a filing the mock decides for the plaintiff, whose name holds a guilt word.
+    const argumentsToTry = [
+      input.plaintiff.argument,
+      "We agreed on Monday at 9 that I would get the last dumpling, and I paid for them.",
+      "On Tuesday at 7 we promised in writing that the fridge shelf was mine, and I bought the food.",
+    ];
+    const named = argumentsToTry
+      .map((argument): CaseInput => ({ ...input, plaintiff: { name: "Innocent Smith", argument } }))
+      .find((c) => mockModelVerdict(c).winner === "plaintiff");
+    expect(named, "a plaintiff-win filing").toBeDefined();
+    const raw = mockModelVerdict(named!);
+    expect(raw.headline).toContain("Innocent Smith");
+    // Without the names the headline reads as a not-guilty finding and would be replaced...
+    expect(finalizeVerdict(raw).headline).not.toBe(raw.headline);
+    // ...so keeping it proves mockVerdict handed the names over.
+    expect((await mockVerdict(named!, 0)).headline).toBe(raw.headline);
+  });
+
   describe("mockModelVerdict", () => {
     const disputes = [input.dispute, "A very long matter [long]"];
     const longNames: CaseInput = {
