@@ -1,6 +1,8 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
-import { errorAnnouncement } from "@/components/Courtroom";
+import { createElement, isValidElement, type ReactNode } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { ErrorDialog, errorAnnouncement, type ErrorDialogProps } from "@/components/Courtroom";
 import { DAILY_CAP_MESSAGE, HOURLY_LIMIT_MESSAGE } from "@/lib/verdictHandler";
 import { CLOSED_MESSAGE } from "@/lib/verdictService";
 import { STILL_HERE, parseRetryAfter, phraseCoversSeconds, recoveryLine, waitPhrase } from "@/lib/recovery";
@@ -94,7 +96,6 @@ describe("the announcement and state carry the same recovery line as the dialog"
     const src = readFileSync("components/Courtroom.tsx", "utf8");
     const errorCase = /case "ERROR":\s*return ([^;]+);/.exec(src)?.[1];
     expect(errorCase).toBe("errorAnnouncement(state.error, state.errorCode, state.retryAfterSec)");
-    expect(src).toContain("{recoveryLine(state.errorCode, state.retryAfterSec)}");
   });
 
   it("announces reason then recovery", () => {
@@ -146,10 +147,116 @@ describe("the error dialog grows to fit its text", () => {
     const src = readFileSync("components/Courtroom.tsx", "utf8");
     expect(src).toContain("const errorDialogStyle: CSSProperties = fit.cramped ? PINNED_DIALOG : growUp(errorRect, layout.H, s);");
     expect(src).toMatch(/cramped: W \* f\.scale > w \+ 0\.5 \|\| H \* f\.scale > h \+ 0\.5/);
-    expect(src).toContain("data-compact={compactError || fit.cramped || undefined} data-pinned={fit.cramped || undefined}");
     const css = readFileSync("components/Courtroom.module.css", "utf8");
     expect(css).toMatch(/\.errorDialog\[data-compact\] \.dialogActions\s*\{[^}]*flex-wrap:\s*nowrap/);
-    expect(src).toMatch(/<section className=\{`\$\{styles\.errorDialog\} pixel-box`\} style=\{errorDialogStyle\}[^>]*aria-labelledby="error-heading">/);
+  });
+
+  it("the ERROR phase renders the dialog with that style and the compact/pinned flags", () => {
+    // Wiring only: what the dialog does with these props is checked on rendered markup below,
+    // and the whole transition in a real browser.
+    const src = readFileSync("components/Courtroom.tsx", "utf8");
+    const block = /\{state\.phase === "ERROR" && \(\s*<ErrorDialog\b([\s\S]*?)\/>\s*\)\}/.exec(src)?.[1] ?? "";
+    expect(block).toContain("style={errorDialogStyle}");
+    expect(block).toContain("compact={compactError || fit.cramped}");
+    expect(block).toContain("pinned={fit.cramped}");
+    expect(block).toContain("headingRef={errorHeadingRef}");
+    expect(block).toContain("error={state.error}");
+    expect(block).toContain("errorCode={state.errorCode}");
+    expect(block).toContain("retryAfterSec={state.retryAfterSec}");
+    expect(block).toMatch(/onRetry=\{\(\) => dispatch\(\{ type: "RETRY" \}\)\}/);
+    expect(block).toMatch(/onEdit=\{\(\) => dispatch\(\{ type: "EDIT_CASE" \}\)\}/);
+    expect(src.match(/<ErrorDialog\b/g)).toHaveLength(1);
+  });
+});
+
+describe("the rendered error dialog", () => {
+  const base: ErrorDialogProps = {
+    judgeName: "Judge Biscuit",
+    error: DAILY_CAP_MESSAGE,
+    errorCode: "unavailable",
+    retryAfterSec: 3 * 3600,
+    style: { position: "absolute" },
+    onRetry: () => {},
+    onEdit: () => {},
+  };
+  const render = (p: Partial<ErrorDialogProps> = {}) => renderToStaticMarkup(createElement(ErrorDialog, { ...base, ...p }));
+  const openTag = (html: string) => /^<section\b[^>]*>/.exec(html)?.[0] ?? "";
+  const text = (html: string) => html.replace(/<[^>]+>/g, "").replace(/&#x27;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, "&");
+
+  it("is a single section whose own tag carries the label, style and flags", () => {
+    const html = render({ compact: true, pinned: true });
+    expect(html.startsWith("<section")).toBe(true);
+    expect(html.endsWith("</section>")).toBe(true);
+    expect(html.match(/<section\b/g)).toHaveLength(1);
+    const tag = openTag(html);
+    expect(tag).toContain('aria-labelledby="error-heading"');
+    expect(tag).toContain('style="position:absolute"');
+    expect(tag).toContain('data-compact="true"');
+    expect(tag).toContain('data-pinned="true"');
+  });
+
+  it("leaves the flags off when not compact or pinned", () => {
+    const tag = openTag(render({ compact: false, pinned: undefined }));
+    expect(tag).toContain('aria-labelledby="error-heading"');
+    expect(tag).not.toContain("data-compact");
+    expect(tag).not.toContain("data-pinned");
+  });
+
+  it("is labelled by its own focusable heading", () => {
+    const html = render();
+    expect(html.match(/id="error-heading"/g)).toHaveLength(1);
+    const h2 = /<h2\b([^>]*)>([^<]*)<\/h2>/.exec(html);
+    expect(h2?.[1]).toContain('id="error-heading"');
+    expect(h2?.[1]).toContain('tabindex="-1"');
+    expect(h2?.[2]).toBe("Court is in recess");
+  });
+
+  it.each([
+    ["daily cap", DAILY_CAP_MESSAGE, "unavailable", 3 * 3600, "in 3 hours"],
+    ["spend-limit closure", CLOSED_MESSAGE, "unavailable", 900, "in 15 minutes"],
+    ["hourly limit", HOURLY_LIMIT_MESSAGE, "rate_limited", 61, "in 2 minutes"],
+  ] as const)("shows the %s reason and the same recovery line the live region announces", (_, error, code, sec, wait) => {
+    const html = render({ error, errorCode: code, retryAfterSec: sec });
+    const para = text(/<p\b[^>]*>([\s\S]*?)<\/p>/.exec(html)?.[1] ?? "");
+    expect(para).toBe(`Judge Biscuit has fallen asleep on the bench. ${error} ${recoveryLine(code, sec)}`);
+    expect(para).toContain(`file it again ${wait}.`);
+    expect(errorAnnouncement(error, code, sec)).toBe(`Court is in recess. ${error} ${recoveryLine(code, sec)}`);
+  });
+
+  it("falls back to a generic reason and the plain recovery line", () => {
+    const para = text(/<p\b[^>]*>([\s\S]*?)<\/p>/.exec(render({ error: null, errorCode: null, retryAfterSec: null }))?.[1] ?? "");
+    expect(para).toBe(`Judge Biscuit has fallen asleep on the bench. Something went wrong in chambers. ${STILL_HERE}`);
+  });
+
+  it("puts retry then edit, as buttons, in the actions row after the copy", () => {
+    const html = render();
+    const actions = /<div class="([^"]*)">([\s\S]*)<\/div><\/section>$/.exec(html);
+    expect(actions?.[1]).toContain("dialogActions");
+    const buttons = [...(actions?.[2] ?? "").matchAll(/<button\b([^>]*)>([^<]*)<\/button>/g)];
+    expect(buttons.map((b) => b[2])).toEqual(["Wake the judge", "Edit the case"]);
+    for (const b of buttons) expect(b[1]).toContain('type="button"');
+    expect(html.indexOf("<p")).toBeLessThan(html.indexOf("<button"));
+  });
+
+  it("wires retry and edit to their own handlers", () => {
+    const onRetry = vi.fn();
+    const onEdit = vi.fn();
+    const buttons: { label: string; onClick: () => void }[] = [];
+    const walk = (n: ReactNode) => {
+      if (Array.isArray(n)) return n.forEach(walk);
+      if (!isValidElement(n)) return;
+      const props = n.props as { children?: ReactNode; onClick?: () => void };
+      if (n.type === "button") buttons.push({ label: String(props.children).trim(), onClick: props.onClick! });
+      walk(props.children);
+    };
+    walk(ErrorDialog({ ...base, onRetry, onEdit }));
+    expect(buttons.map((b) => b.label)).toEqual(["Wake the judge", "Edit the case"]);
+    buttons[0].onClick();
+    expect(onRetry).toHaveBeenCalledTimes(1);
+    expect(onEdit).not.toHaveBeenCalled();
+    buttons[1].onClick();
+    expect(onEdit).toHaveBeenCalledTimes(1);
+    expect(onRetry).toHaveBeenCalledTimes(1);
   });
 });
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type CSSProperties, type Ref } from "react";
 import { Scene, SceneFx } from "./Scene";
 import { CaseForm } from "./CaseForm";
 import { SceneControls } from "./SceneControls";
@@ -69,6 +69,43 @@ export function errorAnnouncement(
   retryAfterSec: number | null = null,
 ): string {
   return `Court is in recess. ${error ?? "Something went wrong in chambers."} ${recoveryLine(code, retryAfterSec)}`;
+}
+
+export type ErrorDialogProps = {
+  judgeName: string;
+  error: string | null;
+  errorCode: ApiErrorCode | null;
+  retryAfterSec: number | null;
+  style: CSSProperties;
+  compact?: boolean;
+  pinned?: boolean;
+  headingRef?: Ref<HTMLHeadingElement>;
+  onRetry: () => void;
+  onEdit: () => void;
+};
+
+/** The "court is in recess" dialog: specific reason, recovery line, then retry and edit. */
+export function ErrorDialog({ judgeName, error, errorCode, retryAfterSec, style, compact, pinned, headingRef, onRetry, onEdit }: ErrorDialogProps) {
+  return (
+    <section className={`${styles.errorDialog} pixel-box`} style={style} data-compact={compact || undefined} data-pinned={pinned || undefined} aria-labelledby="error-heading">
+      <h2 id="error-heading" ref={headingRef} tabIndex={-1} className={styles.dialogTitle}>
+        Court is in recess
+      </h2>
+      <p>
+        {judgeName} has fallen asleep on the bench.{" "}
+        <span className={styles.errorDetail}>{error ?? "Something went wrong in chambers."}</span>{" "}
+        {recoveryLine(errorCode, retryAfterSec)}
+      </p>
+      <div className={styles.dialogActions}>
+        <button type="button" className="pixel-btn" data-variant="primary" onClick={onRetry}>
+          Wake the judge
+        </button>
+        <button type="button" className="pixel-btn" onClick={onEdit}>
+          Edit the case
+        </button>
+      </div>
+    </section>
+  );
 }
 
 export function Courtroom() {
@@ -341,24 +378,18 @@ export function Courtroom() {
           )}
 
           {state.phase === "ERROR" && (
-            <section className={`${styles.errorDialog} pixel-box`} style={errorDialogStyle} data-compact={compactError || fit.cramped || undefined} data-pinned={fit.cramped || undefined} aria-labelledby="error-heading">
-              <h2 id="error-heading" ref={errorHeadingRef} tabIndex={-1} className={styles.dialogTitle}>
-                Court is in recess
-              </h2>
-              <p>
-                {getJudge(judgeId).name} has fallen asleep on the bench.{" "}
-                <span className={styles.errorDetail}>{state.error ?? "Something went wrong in chambers."}</span>{" "}
-                {recoveryLine(state.errorCode, state.retryAfterSec)}
-              </p>
-              <div className={styles.dialogActions}>
-                <button type="button" className="pixel-btn" data-variant="primary" onClick={() => dispatch({ type: "RETRY" })}>
-                  Wake the judge
-                </button>
-                <button type="button" className="pixel-btn" onClick={() => dispatch({ type: "EDIT_CASE" })}>
-                  Edit the case
-                </button>
-              </div>
-            </section>
+            <ErrorDialog
+              judgeName={getJudge(judgeId).name}
+              error={state.error}
+              errorCode={state.errorCode}
+              retryAfterSec={state.retryAfterSec}
+              style={errorDialogStyle}
+              compact={compactError || fit.cramped}
+              pinned={fit.cramped}
+              headingRef={errorHeadingRef}
+              onRetry={() => dispatch({ type: "RETRY" })}
+              onEdit={() => dispatch({ type: "EDIT_CASE" })}
+            />
           )}
 
           {state.phase === "VERDICT" && state.verdict && state.filed && state.meta && (
