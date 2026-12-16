@@ -548,6 +548,8 @@ describe("a guilt phrase after a possible sentence end is not covered by the pla
     ["Alice waited?... Alice is not guilty.", "plaintiff", false],
     ["Alice is not guilty?... really.", "plaintiff", false],
     ["Alice wins!... Bob is guilty.", "plaintiff", false],
+    // An aside in brackets inside Alice's own clause leaves the phrase hers (the reviewed case that tells 3cad0b5 from mutant N3).
+    ["Alice is (thankfully!) not guilty.", "plaintiff", false],
     ["Alice waited?... he is not guilty.", "plaintiff", true],
     // Converse: words between keep it attached; other abbreviation dots are not an ellipsis.
     ["Alice is innocent, i.e. not guilty.", "plaintiff", false],
