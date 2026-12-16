@@ -414,7 +414,7 @@ describe("mockVerdict", () => {
       const raw = mockModelVerdict(c);
       expect(raw.considerations.length).toBeGreaterThanOrEqual(3);
       expect(raw.considerations.length).toBeLessThanOrEqual(4);
-      expect(raw.monologue).toHaveLength(3);
+      expect(raw.monologue).toHaveLength(4);
       expect(raw.biasDisclosure.length).toBeGreaterThan(0);
 
       // The raw mock already respects the app's limits, so finalize changes nothing for these fields.
@@ -434,6 +434,20 @@ describe("mockVerdict", () => {
       );
       expect(v.monologue).toEqual(raw.monologue.map(norm));
       expect(v.biasDisclosure).toBe(norm(raw.biasDisclosure));
+    });
+
+    it.each(cases)("%s / %s: the monologue argues from this case and names the side it takes", (_j, _d, c) => {
+      const raw = mockModelVerdict(c);
+      const said = raw.monologue.join(" ");
+      expect(said).toContain(c.plaintiff.name);
+      expect(said).toContain(c.defendant.name);
+      expect(said).toContain(c.plaintiff.argument.split(/\s+/)[0]);
+      expect(said).toContain(c.defendant.argument.split(/\s+/)[0]);
+      if (raw.winner !== "both_guilty") {
+        const w = raw.winner === "plaintiff" ? c.plaintiff.name : c.defendant.name;
+        expect(said).toMatch(new RegExp(`side[s]? with ${w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`));
+      }
+      expect(said).not.toMatch(/guilty/i);
     });
 
     it.each(cases)("%s / %s: the last monologue line does not announce the outcome", (_j, _d, c) => {

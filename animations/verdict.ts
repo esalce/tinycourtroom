@@ -44,7 +44,8 @@ export function monologue(env: AnimEnv) {
     if (i > 0) tl.set(lines[i - 1], { opacity: 0 }, at);
     tl.set(line, { opacity: 1 }, at);
     if (reduced) {
-      tl.fromTo(line, { opacity: 0 }, { opacity: 1, duration: 0.3 }, at).to({}, { duration: 2.4 });
+      const words = (line.textContent ?? "").split(/\s+/).length;
+      tl.fromTo(line, { opacity: 0 }, { opacity: 1, duration: 0.3 }, at).to({}, { duration: Math.min(Math.max(words * 0.35, 2), 4.5) });
       return;
     }
     const split = SplitText.create(line, { type: "words,chars" });
@@ -54,7 +55,9 @@ export function monologue(env: AnimEnv) {
     sub.to(mouth, { opacity: 1, duration: 0.12, ease: "steps(1)", repeat: flaps, yoyo: true }, 0.05).set(mouth, { opacity: 0 });
     // A small nod on the last word of each line, then a beat to let it land.
     sub.to(q('[data-a="judgeHead"]'), { y: 2, duration: 0.08, ease: "steps(1)", yoyo: true, repeat: 1 }, 0.05 + typing);
-    sub.to({}, { duration: i === lines.length - 1 ? 0.9 : 1.1 });
+    // Hold long enough to actually read the line: about 3 words a second.
+    const words = (line.textContent ?? "").split(/\s+/).length;
+    sub.to({}, { duration: Math.min(Math.max(words * 0.3, 1.2), 4) });
     tl.add(sub, at);
   });
 

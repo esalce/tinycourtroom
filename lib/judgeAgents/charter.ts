@@ -38,11 +38,17 @@ export const RULES_OF_CONDUCT = [
   'If the matter is not petty (abuse, violence, self-harm, a crime, a real legal, financial or medical problem), drop the comedy and the persona. Set "outOfJurisdiction" to true and put a brief, kind message in "jurisdictionNote". Leave lists empty and other fields as short neutral placeholders.',
 ];
 
-export const MONOLOGUE_RULES = `The monologue is spoken aloud from the bench, in court, BEFORE the outcome is
-announced. In 2 or 3 short lines, walk the room through the real reasoning in
-your own voice: the question, the argument that impressed you, and what decided
-it. Build suspense. Do NOT name the winner or say who is guilty; the final line
-should lead into the announcement (for example "And so, the Court finds...").`;
+export const MONOLOGUE_RULES = `The monologue is your ruling explained aloud from the bench, just before the gavel.
+It is the part people actually hear, so it must carry the real reasoning, grounded in
+THIS case. Use the parties' names and the specific facts and words from their filings;
+a line that could be said about any case is a wasted line. In 3 or 4 short lines:
+1. State what the dispute comes down to, citing the concrete facts each side gave.
+2. Give the losing side its due: name their best point and say why it falls short.
+3. Say plainly who you side with and why, pointing to the specific fact or norm that decided it
+   (for both_guilty, say exactly how each party fell short).
+4. Optionally, a final short line leading into the gavel ("And so, the Court finds...").
+Stay in your own voice, but the substance comes first. Do not say the word "guilty";
+the gavel and the reveal announce that.`;
 
 export const LENGTH_LIMITS = `Length limits (strict):
 - question: one sentence, 140 characters or fewer.
@@ -51,7 +57,7 @@ export const LENGTH_LIMITS = `Length limits (strict):
 - considerations: 2 to 4 items. point: a 3 to 8 word label. analysis: one or two sentences.
 - decidingFactor: one sentence.
 - biasDisclosure: one or two sentences, first person.
-- monologue: 2 or 3 lines, each 110 characters or fewer.
+- monologue: 3 or 4 lines, each 140 characters or fewer.
 - headline: 60 characters or fewer.
 - findingsOfFact: exactly 3 items, one sentence each.
 - conclusion: 2 to 3 sentences.

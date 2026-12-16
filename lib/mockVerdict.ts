@@ -20,7 +20,10 @@ const FLAVOR: Record<
     dissent: string;
     tone: (w: string, l: string) => string;
     bias: string;
-    monologue: (p: string, d: string) => string[];
+    /** Why the winner wins, in this judge's voice. */
+    why: (w: string, l: string) => string;
+    /** The line that leads into the gavel. */
+    closer: string;
     lens: string;
   }
 > = {
@@ -30,11 +33,8 @@ const FLAVOR: Record<
     dissent: "I would have shared. — Juror No. 2, a bunny",
     bias: "I admit I lean toward whoever shares snacks, and I could smell crumbs on this case from the bench.",
     lens: "Kindness shown",
-    monologue: (p, d) => [
-      `${p}. ${d}. You both spoke from the heart, possibly near a snack.`,
-      "The Court considered feelings first, then facts, then briefly a biscuit, then facts again.",
-      "Everyone is a good boy. And so, with great love, the Court finds…",
-    ],
+    why: (w, l) => `I side with ${w}. ${w} was specific and ${l} was not; kindness matters to me, but specifics settle it.`,
+    closer: "Everyone is a good boy. And so, with great love, the Court finds…",
     tone: (w, l) =>
       `The Court, having been briefly distracted by the mention of snacks, finds that ${w} acted from the heart while ${l} acted from the stomach.`,
   },
@@ -44,11 +44,8 @@ const FLAVOR: Record<
     dissent: "Both of them should be in the yard. — Juror No. 5, a pig",
     bias: "I favor whoever made less noise. Neither of you qualifies, but one of you came closer.",
     lens: "Volume of fuss",
-    monologue: (p, d) => [
-      `${p}. ${d}. I have read your filings. All of them. Regrettably.`,
-      "One of you made a scene. The other made a slightly smaller scene. That is the whole case.",
-      "I was napping. I would like to resume. The Court finds…",
-    ],
+    why: (w, l) => `I side with ${w}. ${w} gave me facts; ${l} gave me volume. Facts win, which is why I am still awake.`,
+    closer: "I would like to resume my nap. The Court finds…",
     tone: (w, l) =>
       `The Court has reviewed the filings with mounting fatigue. ${w} is marginally less tiresome than ${l}, which is the only finding this Court is prepared to make with any enthusiasm.`,
   },
@@ -58,15 +55,42 @@ const FLAVOR: Record<
     dissent: "Precedent is a pond, and I would swim elsewhere. — Juror No. 3, a duck",
     bias: "I confess a reverence for whoever honored the old ways, and a deep suspicion of anything with a battery.",
     lens: "Fidelity to custom",
-    monologue: (p, d) => [
-      `The Pond asks but one question: who honored tradition, ${p} or ${d}?`,
-      "The Court consulted the Doctrine of First Croak and the Lesser Customs of the Shallows.",
-      "The waters have stilled. The tradition is clear. And so, the Court finds…",
-    ],
+    why: (w, l) => `The Pond sides with ${w}, who kept to the custom as it was understood. ${l} changed the rules midstream.`,
+    closer: "The waters have stilled. And so, the Court finds…",
     tone: (w, l) =>
       `Since time immemorial the customs of the Pond have favored the diligent over the opportunistic, and so it is here: ${w} upheld tradition, while ${l} sought to unmake it.`,
   },
 };
+
+/** A short, quotable piece of an argument: its first clause, cut at a word. */
+function gist(text: string, max = 46): string {
+  const first = text.trim().split(/(?<=[.!?])\s/)[0].replace(/[.!?]+$/, "");
+  if (first.length <= max) return first;
+  const cut = first.slice(0, max);
+  return cut.slice(0, Math.max(cut.lastIndexOf(" "), 20)).replace(/[,;:]$/, "") + "…";
+}
+
+/** The bench speech: grounded in the filings, names the side and the reason. */
+function buildMonologue(input: CaseInput, winner: ModelVerdict["winner"], flavor: (typeof FLAVOR)[JudgeId]): string[] {
+  const p = input.plaintiff.name;
+  const d = input.defendant.name;
+  // Leave room for both names on the first line.
+  const room = Math.max(24, Math.min(46, Math.floor((146 - p.length - d.length - 18) / 2)));
+  const gp = gist(input.plaintiff.argument, room);
+  const gd = gist(input.defendant.argument, room);
+  const lines = [`${p} says "${gp}". ${d} says "${gd}".`];
+  if (winner === "both_guilty") {
+    lines.push(`${p} has a point. So does ${d}. That is exactly the problem.`);
+    lines.push(`Each of you did the very thing you accuse the other of. Neither of you comes to this Court with clean paws.`);
+  } else {
+    const [w, l] = winner === "plaintiff" ? [p, d] : [d, p];
+    const gl = winner === "plaintiff" ? gd : gp;
+    lines.push(`${l}, your best point is "${gl}". Fair. But it rests on a rule ${w} never agreed to.`);
+    lines.push(flavor.why(w, l));
+  }
+  lines.push(flavor.closer);
+  return lines;
+}
 
 export function mockModelVerdict(input: CaseInput): ModelVerdict {
   if (input.dispute.includes("[ooj]")) {
@@ -174,7 +198,7 @@ export function mockModelVerdict(input: CaseInput): ModelVerdict {
     ),
     biasDisclosure: pad(flavor.bias, 260),
     winner,
-    monologue: flavor.monologue(p, d).map((line) => clampText(line, 130)),
+    monologue: buildMonologue(input, winner, flavor).map((line) => clampText(line, 150)),
     headline: long ? clampText(`${w} Prevails in a Matter of Grave and Lasting Importance Forever`, 60) : headline,
     findingsOfFact: [
       pad(`The plaintiff, ${p}, testified that "${input.plaintiff.argument.slice(0, 60)}…", which the Court finds credible in tone if not in arithmetic.`, 240),

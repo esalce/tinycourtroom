@@ -119,9 +119,9 @@ export const VERDICT_LIMITS = {
   point: 70,
   analysis: 280,
   biasDisclosure: 260,
-  monologueLine: 130,
+  monologueLine: 150,
   maxConsiderations: 4,
-  maxMonologue: 3,
+  maxMonologue: 4,
   question: 160,
   holding: 220,
   steelman: 260,
@@ -187,7 +187,7 @@ export const ModelVerdictSchema = z.object({
   monologue: z
     .array(z.string())
     .describe(
-      "2 or 3 short lines (110 characters each at most) you say aloud from the bench BEFORE announcing the outcome. Explain your reasoning in character. Never name the winner. Empty if out of jurisdiction.",
+      "3 or 4 short lines (140 characters each at most) you say aloud from the bench before the gavel: what the dispute comes down to (with the case's specific facts), the losing side's best point and why it falls short, and who you side with and exactly why. Use the parties' names. Never say \"guilty\". Empty if out of jurisdiction.",
     ),
   headline: z
     .string()

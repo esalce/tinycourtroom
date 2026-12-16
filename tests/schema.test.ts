@@ -281,9 +281,9 @@ describe("finalizeVerdict: deliberation fields", () => {
       point: 70,
       analysis: 280,
       biasDisclosure: 260,
-      monologueLine: 130,
+      monologueLine: 150,
       maxConsiderations: 4,
-      maxMonologue: 3,
+      maxMonologue: 4,
     });
   });
 
@@ -362,9 +362,9 @@ describe("finalizeVerdict: deliberation fields", () => {
     expect(v.considerations).toHaveLength(VERDICT_LIMITS.maxConsiderations);
   });
 
-  it("drops blank monologue lines and keeps at most 3", () => {
-    const v = finalizeVerdict(raw({ monologue: ["", "one", "  \n ", "two", "three", "four"] }));
-    expect(v.monologue).toEqual(["one", "two", "three"]);
+  it("drops blank monologue lines and keeps at most 4", () => {
+    const v = finalizeVerdict(raw({ monologue: ["", "one", "  \n ", "two", "three", "four", "five"] }));
+    expect(v.monologue).toEqual(["one", "two", "three", "four"]);
   });
 
   it("throws VerdictFormatError with fewer than 2 usable considerations", () => {
