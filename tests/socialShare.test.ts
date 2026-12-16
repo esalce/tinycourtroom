@@ -2,93 +2,138 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { LINK_TARGETS, SHARE_TEXT, SHARE_URL, shareLinkUrl, xPostText } from "@/lib/socialShare";
+import {
+  PLATFORMS,
+  SHARE_DOMAIN,
+  composeUrl,
+  sharePlan,
+  shareMessage,
+  shareStatus,
+  type Platform,
+} from "@/lib/socialShare";
 import { SharePanel } from "@/components/SharePanel";
 
-const HEADLINE = "Mira's Last Dumpling Was Fair Game";
+const HEADLINE = "Court Sides With Theo; Mira Ordered to Reflect";
+const MESSAGE = shareMessage(HEADLINE);
 const panel = (canShareImage: boolean) =>
   renderToStaticMarkup(
-    createElement(SharePanel, { id: "share", headline: HEADLINE, canShareImage, onShareImage: () => {}, busy: false }),
+    createElement(SharePanel, {
+      id: "share",
+      message: MESSAGE,
+      getPng: async () => new Blob(),
+      filename: "tiny-court-ruling-tc-1.png",
+      canShareImage,
+      onShareImage: () => {},
+      busy: false,
+    }),
   );
-const anchors = (html: string) => [...html.matchAll(/<a\b[^>]*>[\s\S]*?<\/a>/g)].map((m) => m[0]);
-const hrefs = (html: string) => anchors(html).map((a) => a.match(/href="([^"]*)"/)![1].replace(/&amp;/g, "&"));
+const text = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/&amp;/g, "&");
 
-describe("social share links", () => {
-  it("use each site's own https share page and link to the site itself", () => {
-    expect(SHARE_URL).toBe("https://tinycourt.com");
-    const enc = encodeURIComponent(SHARE_URL);
-    expect(shareLinkUrl("x")).toBe(`https://x.com/intent/post?text=${encodeURIComponent(SHARE_TEXT)}&url=${enc}`);
-    expect(shareLinkUrl("linkedin")).toBe(`https://www.linkedin.com/sharing/share-offsite/?url=${enc}`);
-    expect(shareLinkUrl("facebook")).toBe(`https://www.facebook.com/sharer/sharer.php?u=${enc}`);
+describe("share message", () => {
+  it("names the ruling's headline and invites people to the site", () => {
+    expect(SHARE_DOMAIN).toBe("tinycourt.com");
+    expect(MESSAGE).toBe(`⚖️ The Tiny Court has ruled: “${HEADLINE}” — settle your own petty dispute at tinycourt.com`);
   });
 
-  it("send no case content by default", () => {
-    for (const { id } of LINK_TARGETS) {
-      const u = new URL(shareLinkUrl(id));
-      const all = [...u.searchParams.values()].join(" ");
-      expect(all).not.toContain("Dumpling");
-      expect([...u.searchParams.values()]).toContain(SHARE_URL);
+  it("still reads well without a headline", () => {
+    expect(shareMessage("  ")).toBe("⚖️ The Tiny Court has ruled — settle your own petty dispute at tinycourt.com");
+  });
+
+  it("fits in an X post with room to spare at the longest headline", () => {
+    expect(shareMessage("x".repeat(60)).length).toBeLessThan(200);
+  });
+});
+
+describe("where each platform button goes", () => {
+  it("fills in the message only on X, whose post page accepts text", () => {
+    const x = new URL(composeUrl("x", MESSAGE));
+    expect(`${x.origin}${x.pathname}`).toBe("https://x.com/intent/post");
+    expect([...x.searchParams.keys()]).toEqual(["text"]);
+    expect(x.searchParams.get("text")).toBe(MESSAGE);
+  });
+
+  it("opens LinkedIn, Facebook and Instagram on their own pages with no case content in the URL", () => {
+    expect(composeUrl("linkedin", MESSAGE)).toBe("https://www.linkedin.com/feed/");
+    expect(composeUrl("facebook", MESSAGE)).toBe("https://www.facebook.com/");
+    expect(composeUrl("instagram", MESSAGE)).toBe("https://www.instagram.com/");
+  });
+
+  it("puts the image on the clipboard for X, and the message on it elsewhere with the image saved", () => {
+    expect(sharePlan("x", true)).toEqual({ copy: "image", save: false });
+    expect(sharePlan("x", false)).toEqual({ copy: null, save: true });
+    for (const p of ["linkedin", "facebook", "instagram"] as Platform[]) {
+      expect(sharePlan(p, true)).toEqual({ copy: "message", save: true });
+      expect(sharePlan(p, false)).toEqual({ copy: "message", save: true });
     }
-    expect(xPostText(null)).toBe(SHARE_TEXT);
-    expect(xPostText("   ")).toBe(SHARE_TEXT);
+  });
+});
+
+describe("status after a platform button", () => {
+  it("tells the user the one step left", () => {
+    expect(shareStatus("x", { copied: "image", saved: false, opened: true })).toBe(
+      "Ruling image copied. Paste it (Ctrl+V or ⌘V) into the post in the X tab that opened, then post.",
+    );
+    expect(shareStatus("x", { copied: null, saved: true, opened: true })).toBe(
+      "Ruling image saved. Attach it to the post in the X tab that opened, then post.",
+    );
+    expect(shareStatus("linkedin", { copied: "message", saved: true, opened: true })).toBe(
+      "Message copied and ruling image saved. In the LinkedIn tab that opened, start a post, add the saved ruling image and paste the message.",
+    );
+    expect(shareStatus("instagram", { copied: "message", saved: true, opened: true })).toBe(
+      "Message copied and ruling image saved. In the Instagram tab that opened, choose Create, pick the saved ruling image and paste the message as the caption.",
+    );
   });
 
-  it("add the headline to the X post only when asked, and never to LinkedIn or Facebook", () => {
-    const x = new URL(shareLinkUrl("x", { headline: HEADLINE }));
-    expect(x.searchParams.get("text")).toBe(`“${HEADLINE}” — my ruling from Tiny Courtroom.`);
-    expect(x.searchParams.get("url")).toBe(SHARE_URL);
-    for (const id of ["linkedin", "facebook"] as const) {
-      expect(shareLinkUrl(id, { headline: HEADLINE })).toBe(shareLinkUrl(id));
-    }
-  });
-
-  it("encode characters that would otherwise break or extend the URL", () => {
-    const x = new URL(shareLinkUrl("x", { headline: "A & B #win ?q=1" }));
-    expect(x.searchParams.get("text")).toBe("“A & B #win ?q=1” — my ruling from Tiny Courtroom.");
-    expect([...x.searchParams.keys()]).toEqual(["text", "url"]);
+  it("says when the message could not be copied, and when the tab was blocked", () => {
+    expect(shareStatus("facebook", { copied: null, saved: true, opened: true })).toBe(
+      "Ruling image saved. In the Facebook tab that opened, start a post, add the saved ruling image, then copy the message above and paste it in.",
+    );
+    expect(shareStatus("x", { copied: "image", saved: false, opened: false })).toBe(
+      "Ruling image copied. Paste it (Ctrl+V or ⌘V) into the post in X, then post. Your browser blocked the new tab; use the link below.",
+    );
   });
 });
 
 describe("share panel", () => {
-  it("offers X, LinkedIn and Facebook as plain links that open a new tab without referrer or opener", () => {
-    const html = panel(true);
-    const links = anchors(html);
-    expect(links).toHaveLength(3);
-    expect(hrefs(html)).toEqual(LINK_TARGETS.map((t) => shareLinkUrl(t.id)));
-    for (const a of links) {
-      expect(a).toContain('target="_blank"');
-      expect(a).toMatch(/rel="[^"]*\bnoopener\b[^"]*"/);
-      expect(a).toMatch(/rel="[^"]*\bnoreferrer\b[^"]*"/);
-      expect(a).toContain("(opens in a new tab)");
+  it("shows the exact message before anything is shared, and says it names both people", () => {
+    const t = text(panel(true));
+    expect(t).toContain("Your post will say:");
+    expect(t).toContain(MESSAGE);
+    expect(t).toContain("including both names");
+    expect(t).toContain("Copy message");
+  });
+
+  it("offers a button for each of X, LinkedIn, Facebook and Instagram, each saying it opens a new tab", () => {
+    const html = panel(false);
+    for (const { label } of PLATFORMS) {
+      expect(html).toMatch(new RegExp(`<button[^>]*>${label}<span class="sr-only"> \\(opens in a new tab\\)</span></button>`));
     }
+    expect(PLATFORMS.map((p) => p.id)).toEqual(["x", "linkedin", "facebook", "instagram"]);
   });
 
-  it("starts with the headline opt-in unticked and no case content in any link", () => {
-    const html = panel(true);
-    expect(html).toMatch(/<input[^>]*type="checkbox"(?![^>]*checked)[^>]*>/);
-    for (const h of hrefs(html)) expect(h).not.toContain("Dumpling");
-    expect(html).toContain("Add the ruling&#x27;s headline to the X post (it may name you both)");
+  it("is honest that only X can be filled in from a website", () => {
+    expect(text(panel(false))).toContain(
+      "LinkedIn, Facebook and Instagram can't be filled in by a website, so the message is copied and the image saved for you to add.",
+    );
   });
 
-  it("offers the image share only where the device can share files, and says what the image contains", () => {
-    expect(panel(true)).toContain("Share the ruling image");
-    expect(panel(true)).toContain("including both names and");
-    expect(panel(false)).not.toContain("Share the ruling image");
+  it("offers the share menu with image and message only where the device can share files", () => {
+    expect(text(panel(true))).toContain("Share image and message");
+    expect(text(panel(true))).toContain("Some apps keep only the image");
+    expect(text(panel(false))).not.toContain("Share image and message");
   });
 
-  it("is honest that Instagram cannot be posted to from a website", () => {
-    expect(panel(true)).toContain("has no way to post from a website");
-    expect(panel(true)).toContain("pick Instagram if your device lists it");
-    const noFiles = panel(false);
-    expect(noFiles).toContain("Save the ruling, then post the image from the Instagram app.");
-    expect(noFiles).not.toContain("pick Instagram");
-    expect(noFiles).not.toMatch(/instagram\.com/i);
+  it("contains no links, so nothing leaves the page until a button is clicked", () => {
+    expect(panel(true)).not.toContain("<a ");
+    expect(panel(true)).not.toContain("href=");
   });
 
-  it("is opened from a Share toggle that is always shown, not only on devices that can share files", () => {
+  it("sends the message, not just the headline, through the share menu, and renders the image once", () => {
     const src = readFileSync("components/VerdictLayer.tsx", "utf8");
+    expect(src).toContain("text: message,");
+    expect(src).toContain("const message = shareMessage(verdict.headline);");
+    expect(src).toMatch(/if \(shareOpen\) rulingPng\(\)/);
     expect(src).toContain("aria-expanded={shareOpen}");
-    expect(src).toContain("aria-controls={sharePanelId}");
     expect(src).not.toMatch(/\{shareable && \(\s*<button/);
   });
 });

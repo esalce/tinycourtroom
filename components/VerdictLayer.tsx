@@ -6,6 +6,7 @@ import { SharePanel } from "./SharePanel";
 import type { CaseMeta } from "@/lib/caseMachine";
 import type { CaseInput, Verdict } from "@/lib/schema";
 import { getJudge } from "@/lib/judges";
+import { shareMessage } from "@/lib/socialShare";
 import { canShareFiles, downloadBlob, renderVerdictPng, rulingFilename } from "@/lib/exportPng";
 import styles from "./Courtroom.module.css";
 
@@ -26,18 +27,36 @@ export function VerdictLayer({ verdict, filed, meta, headingRef, onReplay, onNew
   const [shareOpen, setShareOpen] = useState(false);
   const sharePanelId = useId();
 
+  const pngRef = useRef<Promise<Blob> | null>(null);
+  const message = shareMessage(verdict.headline);
+  const filename = rulingFilename(meta.caseNumber);
+
   useEffect(() => setShareable(canShareFiles()), []);
 
-  async function makePng() {
-    if (!exportRef.current) throw new Error("Nothing to export.");
-    return renderVerdictPng(exportRef.current);
+  /** The ruling image, rendered once on this device and reused; a failed render is retried next time. */
+  function rulingPng(): Promise<Blob> {
+    if (!pngRef.current) {
+      if (!exportRef.current) return Promise.reject(new Error("Nothing to export."));
+      const p = renderVerdictPng(exportRef.current);
+      pngRef.current = p;
+      p.catch(() => {
+        if (pngRef.current === p) pngRef.current = null;
+      });
+    }
+    return pngRef.current;
   }
+
+  // Render ahead when the share panel opens, so a click can open a new tab
+  // while the browser still counts it as the user's own action.
+  useEffect(() => {
+    if (shareOpen) rulingPng().catch(() => {});
+  }, [shareOpen]);
 
   async function save() {
     setBusy("save");
     setNotice("");
     try {
-      downloadBlob(await makePng(), rulingFilename(meta.caseNumber));
+      downloadBlob(await rulingPng(), filename);
       setNotice("Ruling saved.");
     } catch {
       setNotice("The ruling could not be saved. Please try again.");
@@ -50,12 +69,12 @@ export function VerdictLayer({ verdict, filed, meta, headingRef, onReplay, onNew
     setBusy("share");
     setNotice("");
     try {
-      const blob = await makePng();
-      const file = new File([blob], rulingFilename(meta.caseNumber), { type: "image/png" });
+      const blob = await rulingPng();
+      const file = new File([blob], filename, { type: "image/png" });
       await navigator.share({
         files: [file],
         title: "A ruling from the Tiny Court of Petty Disputes",
-        text: verdict.headline,
+        text: message,
       });
     } catch (err) {
       if (!(err instanceof DOMException && err.name === "AbortError")) {
@@ -113,7 +132,9 @@ export function VerdictLayer({ verdict, filed, meta, headingRef, onReplay, onNew
       {shareOpen && (
         <SharePanel
           id={sharePanelId}
-          headline={verdict.headline}
+          message={message}
+          getPng={rulingPng}
+          filename={filename}
           canShareImage={shareable}
           onShareImage={share}
           busy={busy === "share"}
