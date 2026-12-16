@@ -172,7 +172,7 @@ describe("handler: the daily cap", () => {
     expect((await handleVerdictRequest(post(fresh()), d)).status).toBe(200);
     const res = await handleVerdictRequest(post(fresh()), d);
     expect(res.status).toBe(503);
-    expect(await res.json()).toEqual({ error: { code: "unavailable", message: DAILY_CAP_MESSAGE } });
+    expect(await res.json()).toEqual({ error: { code: "daily_cap", message: DAILY_CAP_MESSAGE } });
     expect(Number(res.headers.get("Retry-After"))).toBeGreaterThan(0);
     expect(getVerdict).toHaveBeenCalledTimes(2);
   });

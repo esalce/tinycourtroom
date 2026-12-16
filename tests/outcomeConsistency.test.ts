@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { contradictsWinner, fallbackHeadline, fallbackLine, outcomeSentence, revealText } from "@/lib/outcome";
+import { consistentSentences, contradictsWinner, fallbackHeadline, fallbackHolding, fallbackLine, outcomeSentence, revealText } from "@/lib/outcome";
 import { finalizeVerdict, ModelVerdictSchema, WINNERS, type ModelVerdict } from "@/lib/schema";
 import { mockModelVerdict } from "@/lib/mockVerdict";
 import { LENGTH_LIMITS } from "@/lib/judgeAgents/charter";
@@ -115,7 +115,7 @@ describe("the model is told the same rules", () => {
 
 describe("both, tie and name edge cases", () => {
   it("both_guilty: 'not guilty' anywhere contradicts, 'guilty' does not", () => {
-    expect(contradictsWinner("Neither Party Is Innocent Here", "both_guilty")).toBe(true); // a known false alarm, see below
+    expect(contradictsWinner("Neither Party Is Innocent Here", "both_guilty")).toBe(false); // "neither ... innocent" means both guilty
     expect(contradictsWinner("Both Guilty; Fridge Shared", "both_guilty")).toBe(false);
     const v = finalizeVerdict({ ...base(), winner: "both_guilty", headline: "Nobody Acquitted Today", monologue: ["Both of you fell short."] });
     expect(v.headline).toBe(fallbackHeadline("both_guilty"));
@@ -153,26 +153,147 @@ describe("both, tie and name edge cases", () => {
   });
 });
 
+// Eddie is the plaintiff and Sam the defendant throughout, as in base().
+const EDDIE_SAM = { plaintiff: "Eddie", defendant: "Sam" };
+
+describe("reviewed false alarms that are now read correctly", () => {
+  it.each([
+    ["Sam is guilty; Eddie is not guilty of hoarding.", "plaintiff"],
+    ["Eddie Not Guilty of Hoarding", "plaintiff"],
+    ["The plaintiff is not guilty of anything but impatience.", "plaintiff"],
+    ["The plaintiff is guilty of wasting the Court's time.", "defendant"],
+    ["Eddie, you are guilty of a dramatic filing.", "defendant"],
+    ["A Guilty Pleasure, Lawfully Eaten", "defendant"],
+    ["Guilty pleasures are not crimes.", "defendant"],
+    ["Neither party is innocent here.", "both_guilty"],
+  ] as const)("%j with winner %s is consistent", (text, winner) => {
+    expect(contradictsWinner(text, winner, EDDIE_SAM)).toBe(false);
+  });
+
+  it("a name with a guilt word is a name, not a verdict", () => {
+    const parties = { plaintiff: "Innocent Smith", defendant: "Guilty Gary" };
+    expect(contradictsWinner("Innocent Smith Wins the Fridge War", "plaintiff", parties)).toBe(false);
+    expect(contradictsWinner("Guilty Gary Walks Away With the Last Dumpling", "defendant", parties)).toBe(false);
+    expect(contradictsWinner("Guilty Gary is not guilty.", "defendant", parties)).toBe(false);
+    // ...but a real phrase about the defendant still counts.
+    expect(contradictsWinner("Guilty Gary is not guilty.", "plaintiff", parties)).toBe(true);
+    const v = finalizeVerdict(
+      { ...base(), winner: "plaintiff", headline: "Innocent Smith Wins the Fridge War", monologue: ["Innocent Smith, the fridge is yours.", "Guilty Gary, pay up."] },
+      parties,
+    );
+    expect(v.headline).toBe("Innocent Smith Wins the Fridge War");
+    expect(v.monologue).toEqual(["Innocent Smith, the fridge is yours.", "Guilty Gary, pay up."]);
+  });
+
+  it("overlapping names: the longer name is matched first, so 'Sam B' is not read as 'Sam'", () => {
+    const parties = { plaintiff: "Sam", defendant: "Sam B" };
+    expect(contradictsWinner("Sam is not guilty of hoarding.", "plaintiff", parties)).toBe(false); // the plaintiff
+    expect(contradictsWinner("Sam B is not guilty.", "plaintiff", parties)).toBe(true); // the defendant
+  });
+
+  it("identical names cannot be told apart, so a phrase about either still counts", () => {
+    const parties = { plaintiff: "Sam", defendant: "sam" };
+    expect(contradictsWinner("Sam is not guilty of hoarding.", "plaintiff", parties)).toBe(true);
+    expect(contradictsWinner("The plaintiff is not guilty of hoarding.", "plaintiff", parties)).toBe(false);
+  });
+});
+
+describe("reviewed misses that are now caught", () => {
+  it.each([
+    ["Sam is n't guilty.", "plaintiff"],
+    ["Sam is not, in fact, guilty.", "plaintiff"],
+    ["Sam has never been found guilty.", "plaintiff"],
+    ["Sam is guiltless.", "plaintiff"],
+    ["Sam is blameless.", "plaintiff"],
+    ["Sam is cleared of all charges.", "plaintiff"],
+    ["Sam walks free.", "plaintiff"],
+    ["Sam is not at fault.", "plaintiff"],
+    ["No one is guilty here.", "plaintiff"],
+    ["Nobody is guilty here.", "both_guilty"],
+    ["Neither of you is guilty.", "both_guilty"],
+    ["Sam is culpable.", "defendant"],
+    ["Sam is at fault.", "defendant"],
+    ["Sam is to blame.", "defendant"],
+    ["Neither party is innocent.", "defendant"],
+  ] as const)("%j with winner %s contradicts", (text, winner) => {
+    expect(contradictsWinner(text, winner, EDDIE_SAM)).toBe(true);
+    expect(contradictsWinner(text, winner)).toBe(true); // also without names
+  });
+
+  it("a clause naming both parties is not attributed: it still counts", () => {
+    expect(contradictsWinner("Eddie says Sam is not guilty.", "plaintiff", EDDIE_SAM)).toBe(true);
+    expect(contradictsWinner("Sam is not guilty, Eddie is.", "plaintiff", EDDIE_SAM)).toBe(true);
+  });
+
+  it("both_guilty: a not-guilty phrase about either party contradicts", () => {
+    expect(contradictsWinner("Eddie is not guilty.", "both_guilty", EDDIE_SAM)).toBe(true);
+    expect(contradictsWinner("Sam is not guilty.", "both_guilty", EDDIE_SAM)).toBe(true);
+  });
+});
+
+describe("the written opinion is checked too", () => {
+  it.each(WINNERS)("winner %s: a holding that contradicts is replaced by a plain correct one", (winner) => {
+    const holding = winner === "defendant" ? "Sam is guilty of fridge theft." : "Sam is not guilty, as the fridge was shared.";
+    const v = finalizeVerdict({ ...base(), winner, holding }, EDDIE_SAM);
+    expect(v.holding).toBe(fallbackHolding(winner));
+    expect(contradictsWinner(v.holding, winner, EDDIE_SAM)).toBe(false);
+  });
+
+  it("drops only the conclusion's contradicting sentences and keeps the rest in order", () => {
+    const conclusion = "Shared fridges carry shared duties. Sam is not guilty. Labels govern ownership.";
+    const v = finalizeVerdict({ ...base(), winner: "plaintiff", conclusion }, EDDIE_SAM);
+    expect(v.conclusion).toBe("Shared fridges carry shared duties. Labels govern ownership.");
+  });
+
+  it("a conclusion that contradicts in every sentence falls back to the plain holding", () => {
+    expect(consistentSentences("Sam is not guilty. Sam is innocent.", "plaintiff", EDDIE_SAM, "X")).toBe("X");
+  });
+
+  it("keeps a consistent holding and conclusion as written", () => {
+    const raw = { ...base(), winner: "plaintiff" as const, holding: "Eddie wins because the label was clear.", conclusion: "Labels govern. Sam is guilty." };
+    const v = finalizeVerdict(raw, EDDIE_SAM);
+    expect(v.holding).toBe(raw.holding);
+    expect(v.conclusion).toBe(raw.conclusion);
+  });
+
+  it("the fallback holdings agree with their winner and say no guilt word", () => {
+    for (const w of WINNERS) {
+      expect(contradictsWinner(fallbackHolding(w), w)).toBe(false);
+      expect(fallbackHolding(w)).not.toMatch(/guilty|innocent/i);
+    }
+  });
+
+  it("the mock judge's opinions never contradict their winner, with or without names", () => {
+    for (const winner of WINNERS) {
+      const v = finalizeVerdict({ ...base(), winner }, EDDIE_SAM);
+      for (const t of [v.headline, v.holding, v.conclusion, ...v.monologue]) expect(contradictsWinner(t, winner, EDDIE_SAM)).toBe(false);
+    }
+  });
+});
+
 describe("heuristic limits (pinned so they are known, not fixed)", () => {
-  it("false alarm: a party named with a guilt word triggers a replacement (harmless: the fallback is correct)", () => {
-    expect(contradictsWinner("Innocent Wins the Fridge War", "plaintiff")).toBe(true);
-  });
-
-  it("false alarm: 'not guilty' about the winning plaintiff is read as about the defendant", () => {
-    expect(contradictsWinner("Eddie Not Guilty of Hoarding", "plaintiff")).toBe(true);
-  });
-
-  it("false alarm: idioms like 'guilty pleasure' count as guilt", () => {
-    expect(contradictsWinner("A Guilty Pleasure, Lawfully Eaten", "defendant")).toBe(true);
-  });
-
   it("miss: a contradiction without guilt words is not caught", () => {
-    expect(contradictsWinner("Eddie Loses the Dumpling Case", "plaintiff")).toBe(false);
-    expect(contradictsWinner("Court Sides With Sam", "plaintiff")).toBe(false);
+    expect(contradictsWinner("Eddie Loses the Dumpling Case", "plaintiff", EDDIE_SAM)).toBe(false);
+    expect(contradictsWinner("Court Sides With Sam", "plaintiff", EDDIE_SAM)).toBe(false);
+    expect(contradictsWinner("Guilt-Free Snacking Upheld", "plaintiff", EDDIE_SAM)).toBe(false);
   });
 
-  it("miss: odd negations are read literally", () => {
-    expect(contradictsWinner("Hardly Guilty, Says the Frog", "defendant")).toBe(true); // flagged, arguably right
-    expect(contradictsWinner("Guilt-Free Snacking Upheld", "plaintiff")).toBe(false); // missed
+  it("miss: a phrase attributed by pronoun or by a word that is not a name or role is read as unattributed or not at all", () => {
+    expect(contradictsWinner("He is hardly guilty.", "defendant", EDDIE_SAM)).toBe(true); // flagged: 'hardly' is not a negation here
+    expect(contradictsWinner("He wouldn't be guilty.", "plaintiff", EDDIE_SAM)).toBe(false); // missed: 'be' is not a filler word
+  });
+
+  it("false alarm: a clause naming both parties counts even when the phrase is about the winner", () => {
+    expect(contradictsWinner("Unlike Sam, Eddie is not guilty of anything.", "plaintiff", EDDIE_SAM)).toBe(true);
+  });
+
+  it("false alarm: fault words about things, not people, count", () => {
+    expect(contradictsWinner("The fridge is to blame.", "defendant", EDDIE_SAM)).toBe(true);
+  });
+
+  it("not checked: the order, sentence, dissent and argument summaries (a dissent disagrees by design)", () => {
+    const v = finalizeVerdict({ ...base(), winner: "plaintiff", order: "Sam, though not guilty, shall buy dumplings.", dissent: "I would find Sam not guilty." }, EDDIE_SAM);
+    expect(v.order).toContain("not guilty");
+    expect(v.dissent).toContain("not guilty");
   });
 });

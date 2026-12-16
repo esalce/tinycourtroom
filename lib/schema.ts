@@ -1,4 +1,4 @@
-import { contradictsWinner, fallbackHeadline, fallbackLine } from "./outcome";
+import { consistentSentences, contradictsWinner, fallbackHeadline, fallbackHolding, fallbackLine, type Parties } from "./outcome";
 import { z } from "zod";
 import { JUDGE_IDS } from "./judges";
 
@@ -312,8 +312,12 @@ const DEFAULT_JURISDICTION_NOTE =
   "This sounds like more than a petty dispute, and it deserves real care. " +
   "Please talk to someone you trust, or reach out to a qualified professional or local support service.";
 
-/** Enforce counts and lengths on what the model returned. Throws VerdictFormatError. */
-export function finalizeVerdict(raw: ModelVerdict): Verdict {
+/**
+ * Enforce counts and lengths on what the model returned. Throws VerdictFormatError.
+ * `parties` (the filed names) lets the outcome check tell names from guilt words
+ * and see who a phrase is about; without it the check is name-blind.
+ */
+export function finalizeVerdict(raw: ModelVerdict, parties?: Parties): Verdict {
   if (raw.outOfJurisdiction) {
     const note = clampText(raw.jurisdictionNote ?? "", VERDICT_LIMITS.jurisdictionNote);
     return {
@@ -377,7 +381,7 @@ export function finalizeVerdict(raw: ModelVerdict): Verdict {
   }
   // Drop spoken lines whose guilt wording contradicts the winner. If none is
   // left, say the outcome plainly rather than keep a known contradiction.
-  const consistent = monologue.filter((l) => !contradictsWinner(l, raw.winner));
+  const consistent = monologue.filter((l) => !contradictsWinner(l, raw.winner, parties));
   if (consistent.length < monologue.length) {
     monologue.splice(0, monologue.length, ...(consistent.length ? consistent : [fallbackLine(raw.winner)]));
   }
@@ -400,14 +404,20 @@ export function finalizeVerdict(raw: ModelVerdict): Verdict {
     decidingFactor: clampText(raw.decidingFactor ?? "", VERDICT_LIMITS.decidingFactor),
     biasDisclosure: clampText(raw.biasDisclosure ?? "", VERDICT_LIMITS.biasDisclosure),
     winner: raw.winner,
-    holding: clampText(raw.holding ?? "", VERDICT_LIMITS.holding),
+    holding: (() => {
+      const h = clampText(raw.holding ?? "", VERDICT_LIMITS.holding);
+      return h && consistentSentences(h, raw.winner, parties, fallbackHolding(raw.winner));
+    })(),
     monologue,
     headline: (() => {
       const h = clampText(raw.headline ?? "", VERDICT_LIMITS.headline);
-      return h && contradictsWinner(h, raw.winner) ? fallbackHeadline(raw.winner) : h;
+      return h && contradictsWinner(h, raw.winner, parties) ? fallbackHeadline(raw.winner) : h;
     })(),
     findingsOfFact: findings.slice(0, 3),
-    conclusion: clampText(raw.conclusion ?? "", VERDICT_LIMITS.conclusion),
+    conclusion: (() => {
+      const c = clampText(raw.conclusion ?? "", VERDICT_LIMITS.conclusion);
+      return c && consistentSentences(c, raw.winner, parties, fallbackHolding(raw.winner));
+    })(),
     citedPrecedent: clampText(raw.citedPrecedent ?? "", VERDICT_LIMITS.citedPrecedent),
     order,
     sentence: clampText(raw.sentence ?? "", VERDICT_LIMITS.sentence),
@@ -437,6 +447,7 @@ export type ApiErrorCode =
   | "bad_output"
   | "upstream"
   | "unavailable"
+  | "daily_cap"
   | "misconfigured";
 
 export interface ApiErrorBody {

@@ -18,6 +18,12 @@ interface Props {
   onSurprise: () => void;
   onSubmit: (input: CaseInput) => void;
   onFocusSide: (side: "plaintiff" | "defendant" | null) => void;
+  /**
+   * Focus the form's title when it first appears, e.g. after "Edit the case",
+   * so keyboard and screen-reader users land at the top of their case rather
+   * than on the page body. Read once, on mount: later renders never move focus.
+   */
+  focusTitleOnMount?: boolean;
 }
 
 /**
@@ -38,11 +44,19 @@ const ORDER: FormField[] = [
   "judge",
 ];
 
-export function CaseForm({ draft, style, onEdit, onSurprise, onSubmit, onFocusSide }: Props) {
+export function CaseForm({ draft, style, onEdit, onSurprise, onSubmit, onFocusSide, focusTitleOnMount = false }: Props) {
   const [errors, setErrors] = useState<FieldErrors>({});
   const [touched, setTouched] = useState<Partial<Record<FormField, boolean>>>({});
   const formRef = useRef<HTMLFormElement>(null);
+  const titleRef = useRef<HTMLHeadingElement>(null);
   const id = useId();
+  const focusTitle = useRef(focusTitleOnMount);
+
+  useEffect(() => {
+    if (!focusTitle.current || !titleRef.current) return;
+    titleRef.current.focus({ preventScroll: true });
+    revealField(titleRef.current);
+  }, []);
 
   // When an on-screen keyboard opens it shrinks the viewport after focus:
   // bring the field being typed in back into full view.
@@ -142,7 +156,7 @@ export function CaseForm({ draft, style, onEdit, onSurprise, onSubmit, onFocusSi
   return (
     <form ref={formRef} className={`${styles.dialog} pixel-box`} style={style} onSubmit={handleSubmit} noValidate aria-labelledby={`${id}-title`}>
       <div className={styles.scroll}>
-        <h1 id={`${id}-title`} className={styles.title}>
+        <h1 id={`${id}-title`} ref={titleRef} tabIndex={-1} className={styles.title}>
           File a Case
         </h1>
         <p className={styles.subtitle}>The Tiny Court of Petty Disputes is now accepting grievances.</p>

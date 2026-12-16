@@ -371,6 +371,15 @@ describe("requestVerdict", () => {
     expect(VerdictSchema.safeParse(v).success).toBe(true);
   });
 
+  it("passes the filed names to the outcome check, so a name with a guilt word is read as a name", async () => {
+    const named = { ...input, plaintiff: { ...input.plaintiff, name: "Innocent Smith" } };
+    const parsed = { ...modelVerdict, winner: "plaintiff" as const, headline: "Innocent Smith Wins the Fridge War" };
+    const { client } = fakeClient({ stop_reason: "end_turn", parsed_output: parsed });
+    expect((await requestVerdict(named, client)).headline).toBe("Innocent Smith Wins the Fridge War");
+    // The same headline without the names is read as a not-guilty finding and replaced.
+    expect((await requestVerdict(input, client)).headline).not.toBe("Innocent Smith Wins the Fridge War");
+  });
+
   it("SDK errors thrown by parse are classified", async () => {
     const client = {
       messages: {

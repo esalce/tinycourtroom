@@ -11,6 +11,7 @@ import {
   type Verdict,
 } from "./schema";
 import { mockModelVerdict } from "./mockVerdict";
+import type { Parties } from "./outcome";
 
 export const DEFAULT_MODEL = "claude-sonnet-5-5";
 export const REQUEST_TIMEOUT_MS = 50_000;
@@ -108,12 +109,14 @@ export async function requestVerdict(input: CaseInput, client: VerdictClient): P
   if (!parsed) {
     throw new VerdictError("bad_output", "The judge's ruling was illegible.", 502);
   }
-  return finalizeOrThrow(parsed);
+  return finalizeOrThrow(parsed, partiesOf(input));
 }
 
-export function finalizeOrThrow(parsed: ModelVerdict): Verdict {
+const partiesOf = (input: CaseInput): Parties => ({ plaintiff: input.plaintiff.name, defendant: input.defendant.name });
+
+export function finalizeOrThrow(parsed: ModelVerdict, parties?: Parties): Verdict {
   try {
-    return finalizeVerdict(parsed);
+    return finalizeVerdict(parsed, parties);
   } catch (err) {
     if (err instanceof VerdictFormatError) {
       throw new VerdictError("bad_output", "The judge's ruling was missing pages.", 502);
@@ -157,5 +160,5 @@ export async function mockVerdict(input: CaseInput, delayMs = 1800): Promise<Ver
   if (input.dispute.includes("[fail]")) {
     throw new VerdictError("upstream", "The judge fell asleep (mock failure).", 502);
   }
-  return finalizeOrThrow(mockModelVerdict(input));
+  return finalizeOrThrow(mockModelVerdict(input), partiesOf(input));
 }

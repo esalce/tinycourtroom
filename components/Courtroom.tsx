@@ -17,7 +17,7 @@ import { getTheme, loadTheme, saveTheme, type ThemeId } from "@/lib/themes";
 import { play, setSoundTheme } from "@/lib/sound";
 import styles from "./Courtroom.module.css";
 import { outcomeSentence } from "@/lib/outcome";
-import { parseRetryAfter, recoveryLine } from "@/lib/recovery";
+import { canRetryNow, leadLine, parseRetryAfter, recoveryLine } from "@/lib/recovery";
 import type { ApiErrorCode } from "@/lib/schema";
 
 const CLIENT_TIMEOUT_MS = 55_000;
@@ -84,23 +84,29 @@ export type ErrorDialogProps = {
   onEdit: () => void;
 };
 
-/** The "court is in recess" dialog: specific reason, recovery line, then retry and edit. */
+/** The "court is in recess" dialog: lead line, specific reason, recovery line, then retry (when it can work) and edit. */
 export function ErrorDialog({ judgeName, error, errorCode, retryAfterSec, style, compact, pinned, headingRef, onRetry, onEdit }: ErrorDialogProps) {
+  // Retrying a limit, closure or configuration fault straight away can only fail
+  // again (and a retry under the daily cap would spend an hourly slot), so those
+  // offer editing alone; the copy says when filing again can work.
+  const retry = canRetryNow(errorCode);
   return (
     <section className={`${styles.errorDialog} pixel-box`} style={style} data-compact={compact || undefined} data-pinned={pinned || undefined} aria-labelledby="error-heading">
       <h2 id="error-heading" ref={headingRef} tabIndex={-1} className={styles.dialogTitle}>
         Court is in recess
       </h2>
       <p>
-        {judgeName} has fallen asleep on the bench.{" "}
+        {leadLine(judgeName, errorCode)}{" "}
         <span className={styles.errorDetail}>{error ?? "Something went wrong in chambers."}</span>{" "}
         {recoveryLine(errorCode, retryAfterSec)}
       </p>
       <div className={styles.dialogActions}>
-        <button type="button" className="pixel-btn" data-variant="primary" onClick={onRetry}>
-          Wake the judge
-        </button>
-        <button type="button" className="pixel-btn" onClick={onEdit}>
+        {retry && (
+          <button type="button" className="pixel-btn" data-variant="primary" onClick={onRetry}>
+            Wake the judge
+          </button>
+        )}
+        <button type="button" className="pixel-btn" data-variant={retry ? undefined : "primary"} onClick={onEdit}>
           Edit the case
         </button>
       </div>
@@ -114,6 +120,9 @@ export function Courtroom() {
   // or tiny viewports), so it is clipped and dialogs must not rely on its coordinates.
   const [fit, setFit] = useState<{ orientation: Orientation; scale: number; cramped?: boolean }>({ orientation: "landscape", scale: 0 });
   const [focusSide, setFocusSide] = useState<"plaintiff" | "defendant" | null>(null);
+  // Set by "Edit the case": the form that mounts next focuses its title once.
+  // Cleared as soon as that form is on screen, so no later mount refocuses.
+  const [editedFromError, setEditedFromError] = useState(false);
   const [themeId, setThemeId] = useState<ThemeId>("winter");
   const [screen, setScreen] = useState<Screen | null>("title");
   const theme = getTheme(themeId);
@@ -245,6 +254,10 @@ export function Courtroom() {
     if (state.phase === "ERROR") errorHeadingRef.current?.focus();
   }, [state.phase]);
 
+  useEffect(() => {
+    if (editedFromError && state.phase === "FILING") setEditedFromError(false);
+  }, [editedFromError, state.phase]);
+
   /* ---------- derived view data ---------- */
   const announcement = useMemo(() => {
     switch (state.phase) {
@@ -374,6 +387,7 @@ export function Courtroom() {
                 dispatch({ type: "SUBMIT", input, meta: createCaseMeta() });
               }}
               onFocusSide={setFocusSide}
+              focusTitleOnMount={editedFromError}
             />
           )}
 
@@ -388,7 +402,10 @@ export function Courtroom() {
               pinned={fit.cramped}
               headingRef={errorHeadingRef}
               onRetry={() => dispatch({ type: "RETRY" })}
-              onEdit={() => dispatch({ type: "EDIT_CASE" })}
+              onEdit={() => {
+                setEditedFromError(true);
+                dispatch({ type: "EDIT_CASE" });
+              }}
             />
           )}
 

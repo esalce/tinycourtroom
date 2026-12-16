@@ -104,7 +104,7 @@ export async function handleVerdictRequest(req: Request, deps: VerdictDeps): Pro
     if (daily) {
       const day = await daily.limit(DAILY_KEY);
       if (!day.success) {
-        return errorResponse("unavailable", DAILY_CAP_MESSAGE, 503, { "Retry-After": retryAfter(day.reset - Date.now()) });
+        return errorResponse("daily_cap", DAILY_CAP_MESSAGE, 503, { "Retry-After": retryAfter(day.reset - Date.now()) });
       }
     }
   } catch (err) {

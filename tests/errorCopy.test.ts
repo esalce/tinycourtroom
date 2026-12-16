@@ -5,7 +5,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { ErrorDialog, errorAnnouncement, type ErrorDialogProps } from "@/components/Courtroom";
 import { DAILY_CAP_MESSAGE, HOURLY_LIMIT_MESSAGE } from "@/lib/verdictHandler";
 import { CLOSED_MESSAGE } from "@/lib/verdictService";
-import { STILL_HERE, parseRetryAfter, phraseCoversSeconds, recoveryLine, waitPhrase } from "@/lib/recovery";
+import { CLOSED_RECOVERY, MISCONFIGURED_RECOVERY, STILL_HERE, canRetryNow, leadLine, parseRetryAfter, phraseCoversSeconds, recoveryLine, waitPhrase } from "@/lib/recovery";
 import { caseReducer, createCaseMeta, initialCaseState } from "@/lib/caseMachine";
 
 vi.mock("next/font/google", () => ({}));
@@ -51,22 +51,53 @@ describe("recovery copy", () => {
     for (const sec of [30, 90, 3700, 25200]) expect(waitPhrase(sec)).not.toMatch(/about|soon|around/);
   });
 
-  it("timed refusals say the case is kept, editing works now, and when filing again can work", () => {
+  it("limits with a known reset say the case is kept, editing works now, and when filing again can work", () => {
     expect(recoveryLine("rate_limited", 1500)).toBe("Your case is still here. You can edit it now, and file it again in 25 minutes.");
-    expect(recoveryLine("unavailable", 7 * 3600)).toBe("Your case is still here. You can edit it now, and file it again in 7 hours.");
-    expect(recoveryLine("unavailable", null)).toBe("Your case is still here. You can edit it now, and file it again later.");
+    expect(recoveryLine("daily_cap", 7 * 3600)).toBe("Your case is still here. You can edit it now, and file it again in 7 hours.");
+    expect(recoveryLine("daily_cap", null)).toBe("Your case is still here. You can edit it now, and file it again later.");
   });
 
-  it("timed refusals never invite an immediate retry", () => {
-    for (const code of ["rate_limited", "unavailable"] as const) {
+  it("limits with a known reset never invite an immediate retry", () => {
+    for (const code of ["rate_limited", "daily_cap"] as const) {
       expect(recoveryLine(code, 600)).not.toMatch(/try again/i);
+      expect(canRetryNow(code)).toBe(false);
     }
   });
 
-  it("other errors keep the try-again line", () => {
-    for (const code of [null, "upstream", "timeout", "bad_output", "truncated", "refused", "misconfigured", "invalid_input"] as const) {
-      expect(recoveryLine(code, 120)).toBe(STILL_HERE);
+  it("a spend limit or closure names no reset time, whatever Retry-After says", () => {
+    for (const sec of [null, 60, 900, 7 * 3600]) {
+      const line = recoveryLine("unavailable", sec);
+      expect(line).toBe(CLOSED_RECOVERY);
+      expect(line).not.toMatch(/\bin \d|minute|hour|tomorrow|today|midnight/i);
     }
+    expect(CLOSED_RECOVERY).toMatch(/edit it/);
+    expect(CLOSED_RECOVERY).toMatch(/can't say when/);
+    expect(canRetryNow("unavailable")).toBe(false);
+  });
+
+  it("a configuration fault says filing again won't work, and offers no retry", () => {
+    for (const sec of [null, 120]) expect(recoveryLine("misconfigured", sec)).toBe(MISCONFIGURED_RECOVERY);
+    expect(MISCONFIGURED_RECOVERY).not.toMatch(/try again|later|\bin \d/i);
+    expect(MISCONFIGURED_RECOVERY).toMatch(/won't work until the court is set up/);
+    expect(canRetryNow("misconfigured")).toBe(false);
+  });
+
+  it("invalid input asks for an edit, not a retry", () => {
+    expect(recoveryLine("invalid_input", null)).toBe("Your case is still here. Edit it, then file it again.");
+    expect(canRetryNow("invalid_input")).toBe(false);
+  });
+
+  it("errors that may pass on a retry keep the try-again line and the retry button", () => {
+    for (const code of [null, "upstream", "timeout", "bad_output", "truncated", "refused"] as const) {
+      expect(recoveryLine(code, 120)).toBe(STILL_HERE);
+      expect(canRetryNow(code)).toBe(true);
+    }
+  });
+
+  it("the lead line is a recess for limits and closures, and a sleeping judge only for faults in chambers", () => {
+    for (const code of ["rate_limited", "daily_cap", "unavailable"] as const) expect(leadLine("Hon. Biscuit", code)).toBe("Hon. Biscuit has called a recess.");
+    expect(leadLine("Hon. Biscuit", "misconfigured")).toBe("Hon. Biscuit can't take the bench right now.");
+    for (const code of [null, "upstream", "timeout"] as const) expect(leadLine("Hon. Biscuit", code)).toBe("Hon. Biscuit has fallen asleep on the bench.");
   });
 
   it("server messages state the reason only, so the timing is said once", () => {
@@ -84,7 +115,7 @@ describe("recovery copy", () => {
   });
 
   it("promises nothing about storage", () => {
-    for (const line of [STILL_HERE, recoveryLine("unavailable", 60)]) {
+    for (const line of [STILL_HERE, recoveryLine("daily_cap", 60), CLOSED_RECOVERY, MISCONFIGURED_RECOVERY]) {
       expect(line).not.toMatch(/on file|saved|stored|kept|server|record/i);
     }
     expect(readFileSync("components/Courtroom.tsx", "utf8")).not.toMatch(/kept on file|Your case is saved/);
@@ -99,7 +130,7 @@ describe("the announcement and state carry the same recovery line as the dialog"
   });
 
   it("announces reason then recovery", () => {
-    expect(errorAnnouncement(DAILY_CAP_MESSAGE, "unavailable", 3 * 3600)).toBe(
+    expect(errorAnnouncement(DAILY_CAP_MESSAGE, "daily_cap", 3 * 3600)).toBe(
       `Court is in recess. ${DAILY_CAP_MESSAGE} Your case is still here. You can edit it now, and file it again in 3 hours.`,
     );
     expect(errorAnnouncement(null)).toBe(`Court is in recess. Something went wrong in chambers. ${STILL_HERE}`);
@@ -164,7 +195,7 @@ describe("the error dialog grows to fit its text", () => {
     expect(block).toContain("errorCode={state.errorCode}");
     expect(block).toContain("retryAfterSec={state.retryAfterSec}");
     expect(block).toMatch(/onRetry=\{\(\) => dispatch\(\{ type: "RETRY" \}\)\}/);
-    expect(block).toMatch(/onEdit=\{\(\) => dispatch\(\{ type: "EDIT_CASE" \}\)\}/);
+    expect(block).toMatch(/onEdit=\{\(\) => \{\s*setEditedFromError\(true\);\s*dispatch\(\{ type: "EDIT_CASE" \}\);\s*\}\}/);
     expect(src.match(/<ErrorDialog\b/g)).toHaveLength(1);
   });
 });
@@ -172,9 +203,9 @@ describe("the error dialog grows to fit its text", () => {
 describe("the rendered error dialog", () => {
   const base: ErrorDialogProps = {
     judgeName: "Judge Biscuit",
-    error: DAILY_CAP_MESSAGE,
-    errorCode: "unavailable",
-    retryAfterSec: 3 * 3600,
+    error: "The judge fell asleep (mock failure).",
+    errorCode: "upstream",
+    retryAfterSec: null,
     style: { position: "absolute" },
     onRetry: () => {},
     onEdit: () => {},
@@ -220,16 +251,23 @@ describe("the rendered error dialog", () => {
     expect(h2?.[2]).toBe("Court is in recess");
   });
 
+  const buttonsOf = (html: string) => [...html.matchAll(/<button\b([^>]*)>([^<]*)<\/button>/g)].map((b) => ({ attrs: b[1], label: b[2] }));
+
   it.each([
-    ["daily cap", DAILY_CAP_MESSAGE, "unavailable", 3 * 3600, "in 3 hours"],
-    ["spend-limit closure", CLOSED_MESSAGE, "unavailable", 900, "in 15 minutes"],
-    ["hourly limit", HOURLY_LIMIT_MESSAGE, "rate_limited", 61, "in 2 minutes"],
-  ] as const)("shows the %s reason and the same recovery line the live region announces", (_, error, code, sec, wait) => {
+    ["daily cap", DAILY_CAP_MESSAGE, "daily_cap", 3 * 3600, "has called a recess.", "Your case is still here. You can edit it now, and file it again in 3 hours."],
+    ["hourly limit", HOURLY_LIMIT_MESSAGE, "rate_limited", 61, "has called a recess.", "Your case is still here. You can edit it now, and file it again in 2 minutes."],
+    ["first spend-limit error", CLOSED_MESSAGE, "unavailable", null, "has called a recess.", CLOSED_RECOVERY],
+    ["spend-limit closure", CLOSED_MESSAGE, "unavailable", 900, "has called a recess.", CLOSED_RECOVERY],
+    ["missing key", "The court has no clerk on duty (API key missing).", "misconfigured", null, "can't take the bench right now.", MISCONFIGURED_RECOVERY],
+    ["unset daily cap", "The court is closed until its daily limit is set up.", "misconfigured", null, "can't take the bench right now.", MISCONFIGURED_RECOVERY],
+  ] as const)("%s: shows the reason and recovery, offers only Edit, and the live region says the same", (_, error, code, sec, lead, recovery) => {
     const html = render({ error, errorCode: code, retryAfterSec: sec });
     const para = text(/<p\b[^>]*>([\s\S]*?)<\/p>/.exec(html)?.[1] ?? "");
-    expect(para).toBe(`Judge Biscuit has fallen asleep on the bench. ${error} ${recoveryLine(code, sec)}`);
-    expect(para).toContain(`file it again ${wait}.`);
-    expect(errorAnnouncement(error, code, sec)).toBe(`Court is in recess. ${error} ${recoveryLine(code, sec)}`);
+    expect(para).toBe(`Judge Biscuit ${lead} ${error} ${recovery}`);
+    expect(errorAnnouncement(error, code, sec)).toBe(`Court is in recess. ${error} ${recovery}`);
+    const buttons = buttonsOf(html);
+    expect(buttons.map((b) => b.label)).toEqual(["Edit the case"]);
+    expect(buttons[0].attrs).toContain('data-variant="primary"');
   });
 
   it("falls back to a generic reason and the plain recovery line", () => {
@@ -237,8 +275,9 @@ describe("the rendered error dialog", () => {
     expect(para).toBe(`Judge Biscuit has fallen asleep on the bench. Something went wrong in chambers. ${STILL_HERE}`);
   });
 
-  it("puts retry then edit, as buttons, in the actions row after the copy", () => {
+  it("a fault that may pass on a retry puts retry (primary) then edit in the actions row after the copy", () => {
     const html = render();
+    expect(buttonsOf(html).map((b) => b.attrs.includes('data-variant="primary"'))).toEqual([true, false]);
     const actions = /<div class="([^"]*)">([\s\S]*)<\/div><\/section>$/.exec(html);
     expect(actions?.[1]).toContain("dialogActions");
     const buttons = [...(actions?.[2] ?? "").matchAll(/<button\b([^>]*)>([^<]*)<\/button>/g)];

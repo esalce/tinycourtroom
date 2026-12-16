@@ -103,3 +103,30 @@ describe("no field hides behind the button bar on small screens", () => {
     expect(css).toMatch(/\.judgeCard\s*\{[^}]*scroll-margin-block:\s*10px/);
   });
 });
+
+describe("returning to the form after 'Edit the case'", () => {
+  it("the form title can take focus without joining the Tab order, and labels the form", () => {
+    const h1 = /<h1\b([^>]*)>([^<]*)<\/h1>/.exec(html);
+    expect(h1?.[1]).toContain('tabindex="-1"');
+    expect(h1?.[2].trim()).toBe("File a Case");
+    const id = /id="([^"]+)"/.exec(h1?.[1] ?? "")?.[1];
+    expect(html).toMatch(new RegExp(`<form\\b[^>]*aria-labelledby="${id}"`));
+    // Programmatic focus on the title shows the same ring as the error heading, only for keyboard users.
+    const css = readFileSync("components/CaseForm.module.css", "utf8");
+    expect(css).toMatch(/\.title:focus\s*\{\s*outline:\s*none;\s*\}/);
+    expect(css).toMatch(/\.title:focus-visible\s*\{[^}]*outline:\s*3px solid var\(--plum\)/);
+  });
+
+  it("reads the focus request once, on mount, so later renders never move focus", () => {
+    // Behaviour is checked in a real browser; this pins the one-shot shape the browser check relies on.
+    const src = readFileSync("components/CaseForm.tsx", "utf8");
+    expect(src).toContain("const focusTitle = useRef(focusTitleOnMount);");
+    // The whole effect, exactly: one focus without scrolling, a reveal, and an empty dependency list.
+    expect(src).toContain(
+      "  useEffect(() => {\n    if (!focusTitle.current || !titleRef.current) return;\n    titleRef.current.focus({ preventScroll: true });\n    revealField(titleRef.current);\n  }, []);",
+    );
+    const court = readFileSync("components/Courtroom.tsx", "utf8");
+    expect(court).toContain("focusTitleOnMount={editedFromError}");
+    expect(court).toMatch(/if \(editedFromError && state\.phase === "FILING"\) setEditedFromError\(false\);/);
+  });
+});
