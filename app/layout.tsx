@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { OG_IMAGE, SITE_DESCRIPTION, SITE_NAME, SITE_URL } from "@/lib/site";
 import { Old_Standard_TT, Pixelify_Sans, Press_Start_2P, UnifrakturCook } from "next/font/google";
 import "./globals.css";
+import SiteAnalytics from "@/components/SiteAnalytics";
 
 const pressStart = Press_Start_2P({
   weight: "400",
@@ -62,7 +63,10 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       lang="en"
       className={`${pressStart.variable} ${pixelify.variable} ${unifraktur.variable} ${oldStandard.variable}`}
     >
-      <body>{children}</body>
+      <body>
+        {children}
+        <SiteAnalytics />
+      </body>
     </html>
   );
 }
