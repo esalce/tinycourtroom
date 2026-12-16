@@ -1,0 +1,354 @@
+import { describe, expect, it } from "vitest";
+import {
+  CaseInputSchema,
+  EMPTY_DRAFT,
+  LIMITS,
+  VERDICT_LIMITS,
+  VerdictFormatError,
+  VerdictSchema,
+  clampText,
+  finalizeVerdict,
+  validateDraft,
+  type FormDraft,
+  type ModelVerdict,
+} from "@/lib/schema";
+import { toSpeech, SPEECH_LIMIT } from "@/lib/speech";
+import { SAMPLE_CASES } from "@/lib/sampleCases";
+import { JUDGE_IDS } from "@/lib/judges";
+import { CODES, type Matrix } from "@/sprites/palette";
+import * as chars from "@/sprites/characters";
+
+const good: FormDraft = {
+  dispute: "Who ate the last dumpling",
+  plaintiffName: "Eddie",
+  plaintiffArgument: "I paid for the dumplings and was saving the last one.",
+  defendantName: "Sam",
+  defendantArgument: "It sat unclaimed for forty minutes in a shared fridge.",
+  judge: "biscuit",
+};
+
+const errorsFor = (d: Partial<FormDraft>) => {
+  const r = validateDraft({ ...good, ...d });
+  if (r.ok) throw new Error("expected validation to fail");
+  return r.errors;
+};
+
+describe("validateDraft / CaseInputSchema", () => {
+  it("accepts a good draft and nests it", () => {
+    const r = validateDraft(good);
+    expect(r.ok).toBe(true);
+    if (r.ok) {
+      expect(r.input).toEqual({
+        dispute: good.dispute,
+        plaintiff: { name: "Eddie", argument: good.plaintiffArgument },
+        defendant: { name: "Sam", argument: good.defendantArgument },
+        judge: "biscuit",
+      });
+    }
+  });
+
+  it("trims every text field", () => {
+    const r = validateDraft({
+      ...good,
+      dispute: "   Socks on the floor   ",
+      plaintiffName: "  Eddie ",
+      defendantArgument: "   " + good.defendantArgument + "   ",
+    });
+    expect(r.ok).toBe(true);
+    if (r.ok) {
+      expect(r.input.dispute).toBe("Socks on the floor");
+      expect(r.input.plaintiff.name).toBe("Eddie");
+      expect(r.input.defendant.argument).toBe(good.defendantArgument);
+    }
+  });
+
+  it("enforces dispute length 5-120 (after trimming)", () => {
+    expect(validateDraft({ ...good, dispute: "a".repeat(LIMITS.dispute.min) }).ok).toBe(true);
+    expect(validateDraft({ ...good, dispute: "a".repeat(LIMITS.dispute.max) }).ok).toBe(true);
+    expect(errorsFor({ dispute: "abcd" }).dispute).toMatch(/at least 5/);
+    expect(errorsFor({ dispute: "   abcd    " }).dispute).toMatch(/at least 5/);
+    expect(errorsFor({ dispute: "a".repeat(121) }).dispute).toMatch(/under 120/);
+    expect(LIMITS.dispute).toEqual({ min: 5, max: 120 });
+  });
+
+  it("enforces name length 1-24 and maps errors to flat fields", () => {
+    expect(validateDraft({ ...good, plaintiffName: "A", defendantName: "b".repeat(24) }).ok).toBe(true);
+    expect(errorsFor({ plaintiffName: "   " }).plaintiffName).toBe("The plaintiff needs a name.");
+    expect(errorsFor({ defendantName: "" }).defendantName).toBe("The defendant needs a name.");
+    expect(errorsFor({ plaintiffName: "x".repeat(25) }).plaintiffName).toMatch(/24 characters/);
+    expect(errorsFor({ defendantName: "x".repeat(25) }).defendantName).toMatch(/defendant names/);
+  });
+
+  it("enforces argument length 10-400", () => {
+    expect(validateDraft({ ...good, plaintiffArgument: "x".repeat(10), defendantArgument: "y".repeat(400) }).ok).toBe(
+      true,
+    );
+    expect(errorsFor({ plaintiffArgument: "too short" }).plaintiffArgument).toMatch(/at least 10/);
+    expect(errorsFor({ defendantArgument: "x".repeat(401) }).defendantArgument).toMatch(/under 400/);
+    expect(errorsFor({ plaintiffArgument: "  short    " }).plaintiffArgument).toMatch(/^The plaintiff's side/);
+  });
+
+  it("reports one message per field, for every failing field", () => {
+    const errs = validateDraft({ ...EMPTY_DRAFT });
+    expect(errs.ok).toBe(false);
+    if (!errs.ok) {
+      expect(Object.keys(errs.errors).sort()).toEqual(
+        ["defendantArgument", "defendantName", "dispute", "plaintiffArgument", "plaintiffName"].sort(),
+      );
+      for (const v of Object.values(errs.errors)) expect(typeof v).toBe("string");
+    }
+  });
+
+  it("rejects an invalid judge", () => {
+    expect(errorsFor({ judge: "rex" as FormDraft["judge"] }).judge).toBe("Pick a judge.");
+    for (const j of JUDGE_IDS) expect(validateDraft({ ...good, judge: j }).ok).toBe(true);
+  });
+
+  it("CaseInputSchema rejects non-objects and wrong types", () => {
+    expect(CaseInputSchema.safeParse(null).success).toBe(false);
+    expect(CaseInputSchema.safeParse({ ...good }).success).toBe(false);
+    expect(
+      CaseInputSchema.safeParse({
+        dispute: 12345,
+        plaintiff: { name: "a", argument: "aaaaaaaaaaa" },
+        defendant: { name: "b", argument: "bbbbbbbbbbb" },
+        judge: "biscuit",
+      }).success,
+    ).toBe(false);
+  });
+});
+
+const raw = (over: Partial<ModelVerdict> = {}): ModelVerdict => ({
+  outOfJurisdiction: false,
+  jurisdictionNote: "",
+  winner: "plaintiff",
+  headline: "Court Sides With Eddie",
+  findingsOfFact: ["Finding one.", "Finding two.", "Finding three."],
+  conclusion: "The dumpling was spoken for.",
+  citedPrecedent: "Crumb v. Lid (Tiny Ct. 1987)",
+  order: "Sam shall buy dumplings.",
+  sentence: "Sam shall make tea.",
+  dissent: "I would have shared. — a bunny",
+  ...over,
+});
+
+const words = (n: number) => Array.from({ length: n }, (_, i) => `word${i}`).join(" ");
+
+describe("finalizeVerdict", () => {
+  it("passes a normal verdict through", () => {
+    const v = finalizeVerdict(raw());
+    expect(v.headline).toBe("Court Sides With Eddie");
+    expect(v.findingsOfFact).toHaveLength(3);
+    expect(VerdictSchema.safeParse(v).success).toBe(true);
+  });
+
+  it("clamps the headline to 60 characters", () => {
+    const v = finalizeVerdict(raw({ headline: words(40) }));
+    expect(v.headline.length).toBeLessThanOrEqual(60);
+    expect(v.headline.endsWith("…")).toBe(true);
+  });
+
+  it("throws VerdictFormatError with fewer than 3 findings", () => {
+    expect(() => finalizeVerdict(raw({ findingsOfFact: ["a", "b"] }))).toThrow(VerdictFormatError);
+    expect(() => finalizeVerdict(raw({ findingsOfFact: [] }))).toThrow(/got 0/);
+    // Blank findings do not count
+    expect(() => finalizeVerdict(raw({ findingsOfFact: ["a", "  ", "b"] }))).toThrow(VerdictFormatError);
+  });
+
+  it("keeps only the first 3 findings when given more", () => {
+    const v = finalizeVerdict(raw({ findingsOfFact: ["1", "2", "3", "4", "5"] }));
+    expect(v.findingsOfFact).toEqual(["1", "2", "3"]);
+  });
+
+  it("throws when a required text field is missing", () => {
+    for (const key of ["headline", "conclusion", "order", "sentence"] as const) {
+      expect(() => finalizeVerdict(raw({ [key]: "   " }))).toThrow(VerdictFormatError);
+    }
+  });
+
+  it("strips a repeated 'IT IS HEREBY ORDERED that' prefix from the order", () => {
+    expect(finalizeVerdict(raw({ order: "IT IS HEREBY ORDERED that Sam buys dumplings." })).order).toBe(
+      "Sam buys dumplings.",
+    );
+    expect(finalizeVerdict(raw({ order: "  it is hereby ordered, that Sam naps." })).order).toBe("Sam naps.");
+    expect(finalizeVerdict(raw({ order: "It is hereby ordered Sam naps." })).order).toBe("Sam naps.");
+    expect(finalizeVerdict(raw({ order: "Sam shall nap." })).order).toBe("Sam shall nap.");
+  });
+
+  it("out of jurisdiction: blanks the ruling and fills a default note when empty", () => {
+    const v = finalizeVerdict(raw({ outOfJurisdiction: true, jurisdictionNote: "", findingsOfFact: [] }));
+    expect(v.outOfJurisdiction).toBe(true);
+    expect(v.jurisdictionNote.length).toBeGreaterThan(20);
+    expect(v.headline).toBe("");
+    expect(v.findingsOfFact).toHaveLength(3);
+    expect(VerdictSchema.safeParse(v).success).toBe(true);
+
+    const blank = finalizeVerdict(raw({ outOfJurisdiction: true, jurisdictionNote: "   \n " }));
+    expect(blank.jurisdictionNote).toBe(v.jurisdictionNote);
+  });
+
+  it("out of jurisdiction: keeps and clamps a provided note", () => {
+    expect(finalizeVerdict(raw({ outOfJurisdiction: true, jurisdictionNote: "Please talk to someone." })).jurisdictionNote).toBe(
+      "Please talk to someone.",
+    );
+    const long = finalizeVerdict(raw({ outOfJurisdiction: true, jurisdictionNote: words(300) }));
+    expect(long.jurisdictionNote.length).toBeLessThanOrEqual(VERDICT_LIMITS.jurisdictionNote);
+    expect(VerdictSchema.safeParse(long).success).toBe(true);
+  });
+
+  it("always produces a VerdictSchema-valid verdict, even from very long input", () => {
+    const huge = words(2000);
+    const noSpaces = "x".repeat(5000);
+    for (const s of [huge, noSpaces]) {
+      const v = finalizeVerdict(
+        raw({
+          headline: s,
+          findingsOfFact: [s, s, s, s],
+          conclusion: s,
+          citedPrecedent: s,
+          order: "IT IS HEREBY ORDERED that " + s,
+          sentence: s,
+          dissent: s,
+        }),
+      );
+      const parsed = VerdictSchema.safeParse(v);
+      expect(parsed.success).toBe(true);
+      expect(v.headline.length).toBeLessThanOrEqual(VERDICT_LIMITS.headline);
+      for (const f of v.findingsOfFact) expect(f.length).toBeLessThanOrEqual(VERDICT_LIMITS.finding);
+      expect(v.conclusion.length).toBeLessThanOrEqual(VERDICT_LIMITS.conclusion);
+      expect(v.citedPrecedent.length).toBeLessThanOrEqual(VERDICT_LIMITS.citedPrecedent);
+      expect(v.order.length).toBeLessThanOrEqual(VERDICT_LIMITS.order);
+      expect(v.sentence.length).toBeLessThanOrEqual(VERDICT_LIMITS.sentence);
+      expect(v.dissent.length).toBeLessThanOrEqual(VERDICT_LIMITS.dissent);
+    }
+  });
+
+  it("accepts text exactly at each limit unchanged", () => {
+    const at = (n: number) => "a".repeat(n);
+    const v = finalizeVerdict(
+      raw({
+        headline: at(60),
+        findingsOfFact: [at(240), at(240), at(240)],
+        conclusion: at(600),
+        citedPrecedent: at(220),
+        order: at(400),
+        sentence: at(240),
+        dissent: at(200),
+      }),
+    );
+    expect(v.headline).toBe(at(60));
+    expect(v.conclusion).toBe(at(600));
+    expect(VerdictSchema.safeParse(v).success).toBe(true);
+  });
+});
+
+describe("clampText", () => {
+  it("returns short text unchanged (whitespace collapsed)", () => {
+    expect(clampText("  hello   there \n friend ", 50)).toBe("hello there friend");
+  });
+
+  it("cuts at a word boundary when one is near the end", () => {
+    expect(clampText("aaaa bbbb cccc dddd", 16)).toBe("aaaa bbbb cccc…");
+  });
+
+  it("hard-cuts when the last space is too early", () => {
+    const out = clampText("hi " + "x".repeat(50), 20);
+    expect(out).toBe("hi " + "x".repeat(16) + "…");
+    expect(out.length).toBe(20);
+  });
+
+  it("strips trailing punctuation before the ellipsis", () => {
+    expect(clampText("alpha beta gamma, delta epsilon", 18)).toBe("alpha beta gamma…");
+  });
+
+  it("never exceeds max", () => {
+    for (let max = 2; max < 80; max++) {
+      expect(clampText(words(50), max).length).toBeLessThanOrEqual(max);
+    }
+  });
+});
+
+describe("toSpeech", () => {
+  it("leaves short arguments alone", () => {
+    const s = "I paid for the dumplings.";
+    expect(toSpeech(s)).toEqual({ text: s, cutOff: false });
+  });
+
+  it("allows a little slack past the limit", () => {
+    const s = "a".repeat(SPEECH_LIMIT + 10);
+    expect(toSpeech(s)).toEqual({ text: s, cutOff: false });
+  });
+
+  it("trails off long arguments with an em dash", () => {
+    const s = words(60);
+    const r = toSpeech(s);
+    expect(r.cutOff).toBe(true);
+    expect(r.text.endsWith("—")).toBe(true);
+    expect(r.text.length).toBeLessThanOrEqual(SPEECH_LIMIT + 1);
+    expect(s.startsWith(r.text.slice(0, -1))).toBe(true);
+    // Cut on a word boundary
+    expect(r.text.slice(0, -1).endsWith(" ")).toBe(false);
+  });
+
+  it("works for a 400 character argument without spaces", () => {
+    const r = toSpeech("z".repeat(400));
+    expect(r.cutOff).toBe(true);
+    expect(r.text).toBe("z".repeat(SPEECH_LIMIT) + "—");
+  });
+});
+
+describe("SAMPLE_CASES", () => {
+  it("has at least 8 cases", () => {
+    expect(SAMPLE_CASES.length).toBeGreaterThanOrEqual(8);
+  });
+
+  it.each(SAMPLE_CASES.map((c, i) => [i, c.dispute, c] as const))("sample %i (%s) validates", (_i, _d, c) => {
+    for (const judge of JUDGE_IDS) {
+      const r = validateDraft({ ...c, judge });
+      expect(r.ok ? {} : r.errors).toEqual({});
+    }
+  });
+});
+
+describe("sprites", () => {
+  const allowed = new Set([...Object.keys(CODES), ".", "h", "q"]);
+
+  const matrices: [string, Matrix][] = [
+    ["LITIGANT_BODY", chars.LITIGANT_BODY],
+    ["LITIGANT_BOW", chars.LITIGANT_BOW],
+    ["LITIGANT_COWLICK", chars.LITIGANT_COWLICK],
+    ["LITIGANT_EYES", chars.LITIGANT_EYES],
+    ["LITIGANT_MOUTH_CLOSED", chars.LITIGANT_MOUTH_CLOSED],
+    ["LITIGANT_MOUTH_OPEN", chars.LITIGANT_MOUTH_OPEN],
+    ["LITIGANT_ARM", chars.LITIGANT_ARM],
+    ["WIG", chars.WIG],
+    ["GAVEL", chars.GAVEL],
+    ["PAW(o)", chars.PAW("o")],
+    ["PUDDLE(p)", chars.PUDDLE("p")],
+    ["PAPER", chars.PAPER],
+    ["CLOUD", chars.CLOUD],
+  ];
+  for (const [id, j] of Object.entries(chars.JUDGE_SPRITES)) {
+    matrices.push([`${id}.body`, j.body], [`${id}.eyes`, j.eyes], [`${id}.mouth`, j.mouth], [`${id}.mouthOpen`, j.mouthOpen]);
+    matrices.push([`PAW(${id})`, chars.PAW(j.paw)]);
+  }
+  for (const juror of chars.JURORS) matrices.push([`juror ${juror.name}`, juror.matrix]);
+
+  it("covers all three judges and six jurors", () => {
+    expect(Object.keys(chars.JUDGE_SPRITES).sort()).toEqual([...JUDGE_IDS].sort());
+    expect(chars.JURORS.length).toBeGreaterThanOrEqual(6);
+  });
+
+  it.each(matrices)("%s is rectangular and uses known codes", (_name, m) => {
+    expect(m.length).toBeGreaterThan(0);
+    const width = m[0].length;
+    expect(width).toBeGreaterThan(0);
+    m.forEach((row, i) => expect(row.length, `row ${i}`).toBe(width));
+    const bad = [...new Set(m.join(""))].filter((ch) => !allowed.has(ch));
+    expect(bad).toEqual([]);
+  });
+
+  it("judge paw codes are palette codes", () => {
+    for (const j of Object.values(chars.JUDGE_SPRITES)) expect(CODES[j.paw]).toBeDefined();
+  });
+});

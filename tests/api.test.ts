@@ -1,0 +1,372 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import Anthropic from "@anthropic-ai/sdk";
+import { handleVerdictRequest, type VerdictDeps } from "@/lib/verdictHandler";
+import {
+  DEFAULT_MODEL,
+  VerdictError,
+  classifyError,
+  getClient,
+  mockVerdict,
+  requestVerdict,
+  type VerdictClient,
+} from "@/lib/verdictService";
+import { CASES_PER_HOUR, clientIp, createMemoryLimiter, type RateLimiter } from "@/lib/rateLimit";
+import { VerdictSchema, type CaseInput, type ModelVerdict, type Verdict } from "@/lib/schema";
+
+const input: CaseInput = {
+  dispute: "Who ate the last dumpling",
+  plaintiff: { name: "Eddie", argument: "I paid for the dumplings and was saving the last one." },
+  defendant: { name: "Sam", argument: "It sat unclaimed for forty minutes in a shared fridge." },
+  judge: "ribbit",
+};
+
+const modelVerdict: ModelVerdict = {
+  outOfJurisdiction: false,
+  jurisdictionNote: "",
+  winner: "defendant",
+  headline: "Pond Sides With Sam",
+  findingsOfFact: ["One.", "Two.", "Three."],
+  conclusion: "Forty minutes is an eternity in the Pond.",
+  citedPrecedent: "Lily v. Pad (Pond Ct. 1802)",
+  order: "IT IS HEREBY ORDERED that Eddie label his food",
+  sentence: "Eddie shall buy a marker.",
+  dissent: "Dumplings are sacred. — Juror No. 3, a duck",
+};
+
+const verdict: Verdict = {
+  ...modelVerdict,
+  order: "Eddie label his food",
+};
+
+const allow: RateLimiter = { limit: async () => ({ success: true, reset: Date.now() + 1000 }) };
+
+function deps(over: Partial<VerdictDeps> = {}): VerdictDeps {
+  return { limiter: allow, getVerdict: vi.fn(async () => verdict), ...over };
+}
+
+function post(body: string, headers: Record<string, string> = {}) {
+  return new Request("http://localhost/api/verdict", {
+    method: "POST",
+    headers: { "content-type": "application/json", ...headers },
+    body,
+  });
+}
+
+beforeEach(() => {
+  vi.spyOn(console, "error").mockImplementation(() => {});
+});
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+describe("handleVerdictRequest", () => {
+  it("malformed JSON -> 400 invalid_input", async () => {
+    const d = deps();
+    const res = await handleVerdictRequest(post("{not json"), d);
+    expect(res.status).toBe(400);
+    expect((await res.json()).error.code).toBe("invalid_input");
+    expect(d.getVerdict).not.toHaveBeenCalled();
+  });
+
+  it("schema-invalid body -> 400 with the first validation message", async () => {
+    const d = deps();
+    const res = await handleVerdictRequest(post(JSON.stringify({ ...input, dispute: "abc" })), d);
+    expect(res.status).toBe(400);
+    const body = await res.json();
+    expect(body.error.code).toBe("invalid_input");
+    expect(body.error.message).toBe("Describe the dispute in at least 5 characters.");
+    expect(d.getVerdict).not.toHaveBeenCalled();
+  });
+
+  it("an empty object -> 400 invalid_input", async () => {
+    const res = await handleVerdictRequest(post("{}"), deps());
+    expect(res.status).toBe(400);
+    const body = await res.json();
+    expect(body.error.code).toBe("invalid_input");
+    expect(typeof body.error.message).toBe("string");
+  });
+
+  it("rate limited -> 429 rate_limited with Retry-After", async () => {
+    const limit = vi.fn(async () => ({ success: false, reset: Date.now() + 30_000 }));
+    const d = deps({ limiter: { limit } });
+    const res = await handleVerdictRequest(post(JSON.stringify(input), { "x-forwarded-for": "1.2.3.4, 5.6.7.8" }), d);
+    expect(res.status).toBe(429);
+    expect((await res.json()).error.code).toBe("rate_limited");
+    const retry = Number(res.headers.get("Retry-After"));
+    expect(retry).toBeGreaterThanOrEqual(29);
+    expect(retry).toBeLessThanOrEqual(30);
+    expect(limit).toHaveBeenCalledWith("1.2.3.4");
+    expect(d.getVerdict).not.toHaveBeenCalled();
+  });
+
+  it("Retry-After is at least 1 even when reset is in the past", async () => {
+    const d = deps({ limiter: { limit: async () => ({ success: false, reset: Date.now() - 5000 }) } });
+    const res = await handleVerdictRequest(post(JSON.stringify(input)), d);
+    expect(res.headers.get("Retry-After")).toBe("1");
+  });
+
+  it.each([
+    ["refused", 502],
+    ["truncated", 502],
+    ["bad_output", 502],
+    ["timeout", 504],
+    ["misconfigured", 500],
+    ["upstream", 503],
+  ] as const)("VerdictError %s passes through with status %i", async (code, status) => {
+    const d = deps({
+      getVerdict: async () => {
+        throw new VerdictError(code, `msg ${code}`, status);
+      },
+    });
+    const res = await handleVerdictRequest(post(JSON.stringify(input)), d);
+    expect(res.status).toBe(status);
+    expect(await res.json()).toEqual({ error: { code, message: `msg ${code}` } });
+  });
+
+  it("unknown error -> 500 upstream", async () => {
+    const d = deps({
+      getVerdict: async () => {
+        throw new Error("kaboom");
+      },
+    });
+    const res = await handleVerdictRequest(post(JSON.stringify(input)), d);
+    expect(res.status).toBe(500);
+    const body = await res.json();
+    expect(body.error.code).toBe("upstream");
+    expect(body.error.message).not.toContain("kaboom");
+  });
+
+  it("success -> 200 { verdict } with no-store", async () => {
+    const d = deps();
+    const res = await handleVerdictRequest(post(JSON.stringify(input)), d);
+    expect(res.status).toBe(200);
+    expect(res.headers.get("Cache-Control")).toBe("no-store");
+    expect(await res.json()).toEqual({ verdict });
+    expect(d.getVerdict).toHaveBeenCalledWith(input);
+  });
+
+  it("passes the trimmed, parsed input to getVerdict", async () => {
+    const d = deps();
+    await handleVerdictRequest(post(JSON.stringify({ ...input, dispute: "  " + input.dispute + "  " })), d);
+    expect(d.getVerdict).toHaveBeenCalledWith(input);
+  });
+});
+
+function fakeClient(response: unknown) {
+  const parse = vi.fn(async (_params: Record<string, unknown>) => response);
+  return { client: { messages: { parse } } as unknown as VerdictClient, parse };
+}
+
+describe("requestVerdict", () => {
+  const savedModel = process.env.ANTHROPIC_MODEL;
+  afterEach(() => {
+    if (savedModel === undefined) delete process.env.ANTHROPIC_MODEL;
+    else process.env.ANTHROPIC_MODEL = savedModel;
+  });
+
+  const expectCode = async (p: Promise<unknown>, code: string) => {
+    const err = await p.then(
+      () => null,
+      (e) => e,
+    );
+    expect(err).toBeInstanceOf(VerdictError);
+    expect((err as VerdictError).code).toBe(code);
+    return err as VerdictError;
+  };
+
+  it("stop_reason refusal -> refused", async () => {
+    const { client } = fakeClient({ stop_reason: "refusal", parsed_output: null });
+    await expectCode(requestVerdict(input, client), "refused");
+  });
+
+  it("stop_reason max_tokens -> truncated", async () => {
+    const { client } = fakeClient({ stop_reason: "max_tokens", parsed_output: modelVerdict });
+    await expectCode(requestVerdict(input, client), "truncated");
+  });
+
+  it("parsed_output null -> bad_output", async () => {
+    const { client } = fakeClient({ stop_reason: "end_turn", parsed_output: null });
+    await expectCode(requestVerdict(input, client), "bad_output");
+  });
+
+  it("only 2 findings -> bad_output", async () => {
+    const { client } = fakeClient({
+      stop_reason: "end_turn",
+      parsed_output: { ...modelVerdict, findingsOfFact: ["One.", "Two."] },
+    });
+    const err = await expectCode(requestVerdict(input, client), "bad_output");
+    expect(err.status).toBe(502);
+  });
+
+  it("valid output -> finalized verdict", async () => {
+    const { client } = fakeClient({ stop_reason: "end_turn", parsed_output: modelVerdict });
+    const v = await requestVerdict(input, client);
+    expect(v).toEqual(verdict);
+    expect(VerdictSchema.safeParse(v).success).toBe(true);
+  });
+
+  it("SDK errors thrown by parse are classified", async () => {
+    const client = {
+      messages: {
+        parse: async () => {
+          throw new Anthropic.APIConnectionTimeoutError();
+        },
+      },
+    } as unknown as VerdictClient;
+    const err = await expectCode(requestVerdict(input, client), "timeout");
+    expect(err.status).toBe(504);
+  });
+
+  it("uses the default model and a structured output format", async () => {
+    delete process.env.ANTHROPIC_MODEL;
+    const { client, parse } = fakeClient({ stop_reason: "end_turn", parsed_output: modelVerdict });
+    await requestVerdict(input, client);
+    expect(DEFAULT_MODEL).toBe("claude-sonnet-5-5");
+    const params = parse.mock.calls[0][0] as {
+      model: string;
+      system: string;
+      messages: { role: string; content: string }[];
+      output_config: { format: unknown };
+    };
+    expect(params.model).toBe("claude-sonnet-5-5");
+    expect(params.output_config.format).toBeDefined();
+    expect(params.output_config.format).toMatchObject({ type: "json_schema" });
+    expect(params.system).toContain("Hon. Ribbit");
+    expect(params.messages[0].role).toBe("user");
+    expect(params.messages[0].content).toContain("<evidence>");
+    expect(params.messages[0].content).toContain(input.plaintiff.argument);
+  });
+
+  it("uses ANTHROPIC_MODEL when set", async () => {
+    process.env.ANTHROPIC_MODEL = "claude-test-model";
+    const { client, parse } = fakeClient({ stop_reason: "end_turn", parsed_output: modelVerdict });
+    await requestVerdict(input, client);
+    expect((parse.mock.calls[0][0] as { model: string }).model).toBe("claude-test-model");
+  });
+});
+
+describe("classifyError", () => {
+  it("VerdictError passes through unchanged", () => {
+    const e = new VerdictError("refused", "x", 502);
+    expect(classifyError(e)).toBe(e);
+  });
+
+  it("APIConnectionTimeoutError -> timeout 504", () => {
+    const e = classifyError(new Anthropic.APIConnectionTimeoutError({ message: "timed out" }));
+    expect(e.code).toBe("timeout");
+    expect(e.status).toBe(504);
+  });
+
+  it("AuthenticationError and PermissionDeniedError -> misconfigured", () => {
+    const auth = classifyError(new Anthropic.AuthenticationError(401, { type: "error" }, "bad key", new Headers()));
+    expect(auth.code).toBe("misconfigured");
+    expect(auth.status).toBe(500);
+    const perm = classifyError(new Anthropic.PermissionDeniedError(403, { type: "error" }, "nope", new Headers()));
+    expect(perm.code).toBe("misconfigured");
+  });
+
+  it("RateLimitError -> upstream 503", () => {
+    const e = classifyError(new Anthropic.RateLimitError(429, { type: "error" }, "slow down", new Headers()));
+    expect(e.code).toBe("upstream");
+    expect(e.status).toBe(503);
+  });
+
+  it("other APIError -> upstream 502", () => {
+    const e = classifyError(new Anthropic.InternalServerError(500, { type: "error" }, "oops", new Headers()));
+    expect(e.code).toBe("upstream");
+    expect(e.status).toBe(502);
+    const conn = classifyError(new Anthropic.APIConnectionError({ message: "down" }));
+    expect(conn.code).toBe("upstream");
+  });
+
+  it("generic AnthropicError -> bad_output", () => {
+    const e = classifyError(new Anthropic.AnthropicError("could not parse"));
+    expect(e.code).toBe("bad_output");
+    expect(e.status).toBe(502);
+  });
+
+  it("anything else -> upstream 500", () => {
+    for (const x of [new Error("x"), "string", null, undefined]) {
+      const e = classifyError(x);
+      expect(e.code).toBe("upstream");
+      expect(e.status).toBe(500);
+    }
+  });
+});
+
+describe("rate limiting", () => {
+  it("createMemoryLimiter allows 10 then blocks the 11th", async () => {
+    expect(CASES_PER_HOUR).toBe(10);
+    const l = createMemoryLimiter();
+    for (let i = 0; i < 10; i++) expect((await l.limit("ip")).success).toBe(true);
+    const blocked = await l.limit("ip");
+    expect(blocked.success).toBe(false);
+    expect(blocked.reset).toBeGreaterThan(Date.now());
+    // Other keys are unaffected
+    expect((await l.limit("other")).success).toBe(true);
+  });
+
+  it("the window slides", async () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date(2026, 11, 16, 12));
+      const l = createMemoryLimiter(2, 1000);
+      expect((await l.limit("k")).success).toBe(true);
+      expect((await l.limit("k")).success).toBe(true);
+      expect((await l.limit("k")).success).toBe(false);
+      vi.setSystemTime(new Date(2026, 11, 16, 12, 0, 1, 1));
+      expect((await l.limit("k")).success).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("clientIp reads x-forwarded-for, then x-real-ip", () => {
+    expect(clientIp(new Headers({ "x-forwarded-for": " 9.9.9.9 , 1.1.1.1" }))).toBe("9.9.9.9");
+    expect(clientIp(new Headers({ "x-real-ip": "8.8.8.8" }))).toBe("8.8.8.8");
+    expect(clientIp(new Headers())).toBe("anonymous");
+  });
+});
+
+describe("getClient", () => {
+  it("throws misconfigured when ANTHROPIC_API_KEY is unset", () => {
+    const saved = process.env.ANTHROPIC_API_KEY;
+    delete process.env.ANTHROPIC_API_KEY;
+    try {
+      let err: unknown;
+      try {
+        getClient();
+      } catch (e) {
+        err = e;
+      }
+      expect(err).toBeInstanceOf(VerdictError);
+      expect((err as VerdictError).code).toBe("misconfigured");
+      expect((err as VerdictError).status).toBe(500);
+    } finally {
+      if (saved !== undefined) process.env.ANTHROPIC_API_KEY = saved;
+    }
+  });
+});
+
+describe("mockVerdict", () => {
+  it('"[fail]" rejects with a VerdictError', async () => {
+    await expect(mockVerdict({ ...input, dispute: "Socks [fail]" }, 0)).rejects.toBeInstanceOf(VerdictError);
+  });
+
+  it('"[ooj]" returns an out-of-jurisdiction verdict', async () => {
+    const v = await mockVerdict({ ...input, dispute: "Something serious [ooj]" }, 0);
+    expect(v.outOfJurisdiction).toBe(true);
+    expect(v.jurisdictionNote.length).toBeGreaterThan(0);
+    expect(VerdictSchema.safeParse(v).success).toBe(true);
+  });
+
+  it("returns a valid verdict for every judge, including [long]", async () => {
+    for (const judge of ["biscuit", "mittens", "ribbit"] as const) {
+      for (const dispute of [input.dispute, "A very long matter [long]"]) {
+        const v = await mockVerdict({ ...input, judge, dispute }, 0);
+        expect(v.outOfJurisdiction).toBe(false);
+        expect(VerdictSchema.safeParse(v).success).toBe(true);
+      }
+    }
+  });
+});

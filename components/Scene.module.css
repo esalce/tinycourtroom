@@ -1,0 +1,453 @@
+/* All sizes here are logical scene pixels. The stage is scaled up by --s. */
+
+.abs {
+  position: absolute;
+  display: block;
+}
+
+.world {
+  position: absolute;
+  inset: 0;
+}
+
+.hidden {
+  opacity: 0;
+}
+
+/* ---------- characters ---------- */
+
+.litigant {
+  position: absolute;
+  z-index: 6;
+}
+.litigantInner {
+  position: absolute;
+  inset: 0;
+  transform-origin: 50% 100%;
+}
+.armL,
+.armR {
+  transform-origin: 50% 0%;
+}
+.eyes {
+  transform-origin: 50% 50%;
+}
+
+.judge {
+  position: absolute;
+  z-index: 2;
+}
+.judgeHead {
+  position: absolute;
+  inset: 0;
+  transform-origin: 50% 100%;
+}
+.wig {
+  transform-origin: 50% 100%;
+}
+.zzz {
+  position: absolute;
+  left: 40px;
+  top: -6px;
+  font-family: var(--font-press), monospace;
+  font-size: 6px;
+  color: var(--cream);
+  opacity: 0;
+  pointer-events: none;
+}
+.zzz span {
+  display: inline-block;
+  margin-right: 1px;
+}
+
+.gavel {
+  position: absolute;
+  z-index: 4;
+  transform-origin: 50% 90%;
+}
+
+.nameplate {
+  position: absolute;
+  z-index: 6;
+  display: grid;
+  place-items: center;
+  background: var(--gold);
+  color: var(--ink);
+  font-family: var(--font-press), monospace;
+  font-size: 4px;
+  letter-spacing: 0.5px;
+  line-height: 1;
+  box-shadow:
+    0 -1px 0 0 var(--ink),
+    0 1px 0 0 var(--ink),
+    -1px 0 0 0 var(--ink),
+    1px 0 0 0 var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+/* ---------- jury ---------- */
+
+.juror {
+  position: absolute;
+  width: 20px;
+  height: 18px;
+  transform-origin: 50% 100%;
+}
+.jurorHead {
+  transform-origin: 50% 90%;
+}
+.jurorBody {
+  position: absolute;
+  left: 3px;
+  top: 14px;
+  width: 14px;
+  height: 10px;
+  box-shadow:
+    0 -1px 0 0 var(--ink),
+    -1px 0 0 0 var(--ink),
+    1px 0 0 0 var(--ink);
+}
+.whisper {
+  position: absolute;
+  left: 8px;
+  bottom: 18px;
+  padding: 1px 2px;
+  background: var(--cream);
+  color: var(--ink);
+  font-family: var(--font-press), monospace;
+  font-size: 4px;
+  line-height: 1.2;
+  white-space: nowrap;
+  opacity: 0;
+  z-index: 8;
+  box-shadow:
+    0 -1px 0 0 var(--ink),
+    0 1px 0 0 var(--ink),
+    -1px 0 0 0 var(--ink),
+    1px 0 0 0 var(--ink);
+}
+
+/* ---------- environment ---------- */
+
+.window {
+  position: absolute;
+}
+.sky {
+  position: absolute;
+  inset: 2px;
+  overflow: hidden;
+  background: #8fd3f4;
+}
+
+.scales {
+  position: absolute;
+  width: 24px;
+  height: 26px;
+  z-index: 1;
+}
+.scalesBeam {
+  position: absolute;
+  left: 0;
+  top: 4px;
+  width: 24px;
+  height: 3px;
+  transform-origin: 50% 50%;
+}
+.panL,
+.panR {
+  position: absolute;
+  top: 2px;
+  width: 8px;
+  height: 10px;
+  transform-origin: 50% 0%;
+}
+.panL {
+  left: -1px;
+}
+.panR {
+  right: -1px;
+}
+
+.stand {
+  position: absolute;
+  z-index: 7;
+}
+.standTag {
+  position: absolute;
+  left: 4px;
+  right: 4px;
+  top: 9px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 2px 1px;
+  background: var(--cream);
+  color: var(--ink);
+  text-align: center;
+  line-height: 1;
+  box-shadow:
+    0 -1px 0 0 var(--ink),
+    0 1px 0 0 var(--ink),
+    -1px 0 0 0 var(--ink),
+    1px 0 0 0 var(--ink);
+}
+.standTag[data-side="plaintiff"] {
+  border-top: 2px solid var(--pink);
+}
+.standTag[data-side="defendant"] {
+  border-top: 2px solid var(--mint);
+}
+.standRole {
+  font-family: var(--font-press), monospace;
+  font-size: 3px;
+  letter-spacing: 0.3px;
+}
+.standName {
+  font-family: var(--font-pixel), sans-serif;
+  font-size: 6px;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.puddle {
+  z-index: 8;
+  opacity: 0;
+  transform-origin: 50% 100%;
+}
+
+.papers {
+  position: absolute;
+  z-index: 9;
+  width: 1px;
+  height: 1px;
+}
+.paper {
+  opacity: 0;
+}
+
+/* ---------- speech ---------- */
+
+.bubble {
+  position: absolute;
+  z-index: 20;
+  padding: 3px 5px 4px;
+  background: var(--cream);
+  color: var(--ink);
+  opacity: 0;
+  box-shadow:
+    0 -1px 0 0 var(--ink),
+    0 1px 0 0 var(--ink),
+    -1px 0 0 0 var(--ink),
+    1px 0 0 0 var(--ink),
+    2px 3px 0 0 var(--shadow);
+}
+.bubbleSpeaker {
+  display: inline-block;
+  margin-bottom: 2px;
+  padding: 1px 2px;
+  font-family: var(--font-press), monospace;
+  font-size: 4px;
+  line-height: 1.2;
+  color: var(--ink);
+}
+.bubble[data-side="plaintiff"] .bubbleSpeaker {
+  background: var(--pink);
+}
+.bubble[data-side="defendant"] .bubbleSpeaker {
+  background: var(--mint);
+}
+.bubbleText {
+  margin: 0;
+  font-family: var(--font-pixel), sans-serif;
+  font-size: max(7px, calc(16px / var(--s, 2)));
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+.bubbleCut {
+  margin: 2px 0 0;
+  font-family: var(--font-pixel), sans-serif;
+  font-size: max(6px, calc(14px / var(--s, 2)));
+  color: var(--red);
+  text-align: right;
+}
+.tailDown,
+.tailUp {
+  position: absolute;
+  width: 8px;
+  height: 6px;
+  background: var(--cream);
+}
+.tailDown {
+  bottom: -5px;
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
+}
+.tailUp {
+  top: -5px;
+  clip-path: polygon(50% 0, 100% 100%, 0 100%);
+}
+
+/* ---------- fx ---------- */
+
+.foldDialog {
+  position: absolute;
+  z-index: 30;
+  background: var(--cream);
+  opacity: 0;
+  pointer-events: none;
+  box-shadow:
+    0 -2px 0 0 var(--ink),
+    0 2px 0 0 var(--ink),
+    -2px 0 0 0 var(--ink),
+    2px 0 0 0 var(--ink);
+}
+
+.dim {
+  position: absolute;
+  inset: -12px;
+  z-index: 25;
+  background: var(--ink);
+  opacity: 0;
+  pointer-events: none;
+}
+.flash {
+  position: absolute;
+  inset: 0;
+  z-index: 60;
+  background: #fff;
+  opacity: 0;
+  pointer-events: none;
+}
+.ring {
+  position: absolute;
+  z-index: 26;
+  left: 0;
+  top: 0;
+  width: 40px;
+  height: 40px;
+  opacity: 0;
+  pointer-events: none;
+  /* stepped octagon ring */
+  background: var(--gold);
+  clip-path: polygon(
+    30% 0, 70% 0, 100% 30%, 100% 70%, 70% 100%, 30% 100%, 0 70%, 0 30%, 30% 0,
+    32% 8%, 8% 32%, 8% 68%, 32% 92%, 68% 92%, 92% 68%, 92% 32%, 68% 8%, 32% 8%
+  );
+}
+.fx {
+  position: absolute;
+  inset: 0;
+  z-index: 40;
+  pointer-events: none;
+}
+.confetti {
+  position: absolute;
+  width: 2px;
+  height: 2px;
+}
+.dust {
+  position: absolute;
+  width: 3px;
+  height: 3px;
+  background: var(--cream);
+  box-shadow: 0 0 0 1px var(--ink);
+}
+
+.banner {
+  position: absolute;
+  z-index: 35;
+  display: grid;
+  place-items: center;
+  opacity: 0;
+  pointer-events: none;
+}
+.banner span {
+  font-family: var(--font-press), monospace;
+  font-size: 18px;
+  line-height: 1;
+  color: var(--gold);
+  text-shadow:
+    1px 0 0 var(--ink),
+    -1px 0 0 var(--ink),
+    0 1px 0 var(--ink),
+    0 -1px 0 var(--ink),
+    2px 2px 0 var(--ink);
+  white-space: nowrap;
+}
+
+.objection {
+  position: absolute;
+  z-index: 36;
+  display: grid;
+  place-items: center;
+  opacity: 0;
+  pointer-events: none;
+}
+.objection svg {
+  position: absolute;
+  inset: 0;
+}
+.objection span {
+  position: relative;
+  font-family: var(--font-press), monospace;
+  font-size: 9px;
+  color: var(--cream);
+  text-shadow:
+    1px 0 0 var(--ink),
+    -1px 0 0 var(--ink),
+    0 1px 0 var(--ink),
+    0 -1px 0 var(--ink);
+  transform: rotate(-6deg);
+}
+
+.reveal {
+  position: absolute;
+  z-index: 50;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  text-align: center;
+  opacity: 0;
+  pointer-events: none;
+}
+.revealLabel {
+  font-family: var(--font-press), monospace;
+  font-size: 6px;
+  color: var(--cream);
+  text-shadow: 1px 1px 0 var(--ink);
+}
+.revealName {
+  font-family: var(--font-press), monospace;
+  font-size: 13px;
+  line-height: 1.2;
+  color: var(--gold);
+  text-shadow:
+    1px 0 0 var(--ink),
+    -1px 0 0 var(--ink),
+    0 1px 0 var(--ink),
+    0 -1px 0 var(--ink),
+    2px 2px 0 var(--ink);
+  min-height: 16px;
+  overflow-wrap: anywhere;
+}
+.revealHeadline {
+  max-width: 100%;
+  padding: 2px 4px;
+  background: var(--cream);
+  color: var(--ink);
+  font-family: var(--font-pixel), sans-serif;
+  font-size: max(7px, calc(16px / var(--s, 2)));
+  line-height: 1.2;
+  box-shadow:
+    0 -1px 0 0 var(--ink),
+    0 1px 0 0 var(--ink),
+    -1px 0 0 0 var(--ink),
+    1px 0 0 0 var(--ink);
+}
+.revealHeadline:empty {
+  display: none;
+}

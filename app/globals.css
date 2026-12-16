@@ -1,0 +1,158 @@
+:root {
+  --ink: #2b1b3d;
+  --plum: #5b3a78;
+  --wood: #b5653a;
+  --wood-light: #e39b5a;
+  --cream: #fff3d6;
+  --pink: #ff8fa8;
+  --mint: #7fddbe;
+  --gold: #ffc94a;
+  --red: #d9364f;
+
+  --shadow: #1a0f26;
+  --plum-dark: #46295f;
+  --red-ink: #a8213a; /* AA on cream for small text */
+  --muted-ink: #5a4670;
+
+  --font-press: var(--font-press-start), "Courier New", monospace;
+  --font-pixel: var(--font-pixelify), system-ui, sans-serif;
+  --font-fraktur: var(--font-unifraktur), "Old English Text MT", serif;
+  --font-serif: var(--font-old-standard), "Times New Roman", serif;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  min-height: 100%;
+}
+
+body {
+  background-color: var(--ink);
+  /* 2x2 dither of ink and shadow */
+  background-image:
+    linear-gradient(45deg, var(--shadow) 25%, transparent 25%, transparent 75%, var(--shadow) 75%),
+    linear-gradient(45deg, var(--shadow) 25%, transparent 25%, transparent 75%, var(--shadow) 75%);
+  background-size: 4px 4px;
+  background-position: 0 0, 2px 2px;
+  color: var(--cream);
+  font-family: var(--font-pixel);
+  font-size: 16px;
+  -webkit-font-smoothing: antialiased;
+}
+
+button,
+input,
+textarea,
+select {
+  font: inherit;
+  color: inherit;
+}
+
+:focus-visible {
+  outline: 3px solid var(--gold);
+  outline-offset: 3px;
+}
+
+.sr-only {
+  position: absolute !important;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* Stepped-corner pixel border. Use on any box; no border-radius anywhere. */
+.pixel-box {
+  background: var(--cream);
+  color: var(--ink);
+  box-shadow:
+    0 -4px 0 0 var(--ink),
+    0 4px 0 0 var(--ink),
+    -4px 0 0 0 var(--ink),
+    4px 0 0 0 var(--ink),
+    8px 10px 0 0 var(--shadow);
+}
+
+.pixel-btn {
+  --btn-bg: var(--cream);
+  --btn-fg: var(--ink);
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 10px 16px;
+  border: 0;
+  background: var(--btn-bg);
+  color: var(--btn-fg);
+  font-family: var(--font-press);
+  font-size: 12px;
+  line-height: 1.3;
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+  cursor: pointer;
+  box-shadow:
+    0 -3px 0 0 var(--ink),
+    0 3px 0 0 var(--ink),
+    -3px 0 0 0 var(--ink),
+    3px 0 0 0 var(--ink),
+    3px 6px 0 0 var(--shadow);
+  transform: translateY(0);
+  transition: transform 60ms steps(1);
+}
+.pixel-btn:hover {
+  transform: translateY(-1px);
+}
+.pixel-btn:active {
+  transform: translateY(2px);
+  box-shadow:
+    0 -3px 0 0 var(--ink),
+    0 3px 0 0 var(--ink),
+    -3px 0 0 0 var(--ink),
+    3px 0 0 0 var(--ink);
+}
+.pixel-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+.pixel-btn[data-variant="primary"] {
+  --btn-bg: var(--gold);
+}
+.pixel-btn[data-variant="danger"] {
+  --btn-bg: var(--red);
+  --btn-fg: var(--cream);
+}
+.pixel-btn[data-variant="ghost"] {
+  --btn-bg: var(--plum);
+  --btn-fg: var(--cream);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pixel-btn {
+    transition: none;
+  }
+}
+
+/* Particles are created by GSAP at runtime, inside the scaled scene. */
+.tc-dust {
+  position: absolute;
+  width: 3px;
+  height: 3px;
+  background: var(--cream);
+  box-shadow: 0 0 0 1px var(--ink);
+}
+.tc-confetti {
+  position: absolute;
+  width: 3px;
+  height: 2px;
+}

@@ -1,0 +1,188 @@
+.app {
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  height: 56px;
+  padding: 0 14px;
+  background: var(--ink);
+  border-bottom: 4px solid var(--shadow);
+}
+.brand {
+  margin: 0;
+  font-family: var(--font-press);
+  font-size: 12px;
+  color: var(--gold);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.controls {
+  display: flex;
+  gap: 14px;
+}
+.controls :global(.pixel-btn) {
+  min-height: 36px;
+  padding: 6px 10px;
+  font-size: 10px;
+  white-space: nowrap;
+}
+@media (max-width: 480px) {
+  .header {
+    padding: 0 10px;
+  }
+  .brand {
+    font-size: 9px;
+  }
+  .controls {
+    gap: 10px;
+  }
+  .controls :global(.pixel-btn) {
+    padding: 6px 8px;
+    font-size: 9px;
+  }
+}
+
+.main {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 8px 8px 0;
+}
+
+.stageWrap {
+  position: relative;
+  overflow: hidden;
+  background: var(--plum);
+  box-shadow:
+    0 -4px 0 0 var(--shadow),
+    0 4px 0 0 var(--shadow),
+    -4px 0 0 0 var(--shadow),
+    4px 0 0 0 var(--shadow);
+}
+
+.stage {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform-origin: 0 0;
+  overflow: hidden;
+  image-rendering: pixelated;
+}
+
+.status {
+  min-height: 40px;
+  margin: 10px 0 0;
+  padding: 6px 12px;
+  font-family: var(--font-press);
+  font-size: 11px;
+  line-height: 1.6;
+  color: var(--cream);
+  text-align: center;
+}
+
+/* ---------- dialogs ---------- */
+
+.dialogTitle {
+  margin: 0 0 10px;
+  font-family: var(--font-press);
+  font-size: 15px;
+  line-height: 1.4;
+}
+.dialogTitle:focus {
+  outline: none;
+}
+.dialogTitle:focus-visible {
+  outline: 3px solid var(--plum);
+  outline-offset: 4px;
+}
+
+.errorDialog {
+  position: absolute;
+  z-index: 70;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 16px;
+  overflow: auto;
+  font-size: 16px;
+  line-height: 1.4;
+}
+.errorDialog p {
+  margin: 0;
+}
+.errorDetail {
+  color: var(--red-ink);
+}
+.dialogActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  margin-top: auto;
+  padding-top: 8px;
+}
+.errorDialog .dialogTitle {
+  margin-bottom: 2px;
+}
+
+/* ---------- verdict ---------- */
+
+.docLayer {
+  position: absolute;
+  inset: 0;
+  z-index: 80;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  visibility: hidden;
+  padding-bottom: 24px;
+}
+
+.docActions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 16px;
+  width: min(680px, calc(100% - 32px));
+  margin: 36px auto 0;
+}
+.docNotice {
+  min-height: 24px;
+  margin: 10px 0 0;
+  text-align: center;
+  color: var(--cream);
+}
+
+.calmNote {
+  width: min(520px, calc(100% - 40px));
+  margin: 40px auto;
+  padding: 20px;
+  font-size: 17px;
+  line-height: 1.5;
+}
+.calmNote p {
+  margin: 0 0 12px;
+}
+.calmSign {
+  font-style: italic;
+}
+
+.exportHost {
+  visibility: visible;
+  position: fixed;
+  left: -20000px;
+  top: 0;
+  pointer-events: none;
+}
+.exportFrame {
+  width: 1080px;
+  height: 1350px;
+  background: var(--ink);
+  overflow: hidden;
+}
