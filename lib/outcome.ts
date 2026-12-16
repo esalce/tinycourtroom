@@ -392,11 +392,41 @@ export function fallbackHeadline(winner: Winner): string {
   return "Both Parties Found at Fault";
 }
 
-/** A spoken line that is always right, used when every line the judge wrote contradicts the winner. */
-export function fallbackLine(winner: Winner): string {
-  if (winner === "plaintiff") return "And so, the Court rules for the plaintiff.";
-  if (winner === "defendant") return "And so, the Court rules for the defendant, and the case is dismissed.";
-  return "And so, the Court finds both parties at fault.";
+/**
+ * The spoken line used when none of the judge's own lines can be kept. The
+ * monologue comes before the gavel, so it leads into the reveal and never
+ * names the outcome, whoever won.
+ */
+export function fallbackLine(_winner?: Winner): string {
+  return "And so, the Court finds…";
+}
+
+/*
+ * The monologue is spoken before the gavel, and the reveal is meant to be a
+ * surprise. A line that takes a side ("I side with Mira", "Theo's point falls
+ * short", "both of you are at fault") gives the verdict away, whichever side it
+ * names, so it is dropped. Like the guilt checks above this is a pattern match:
+ * it catches the plain ways of announcing a side, not every hint.
+ */
+const TAKES_SIDE = new RegExp(
+  [
+    String.raw`\bsid(?:e|es|ed|ing)\s+with\b`,
+    String.raw`\b(?:rul(?:e|es|ed|ing)|find(?:s|ing)?|found|decid(?:e|es|ed|ing))\s+(?:for|against|in\s+favou?r\s+of)\b`,
+    String.raw`\bin\s+(?:\w+['’]s\s+)?favou?r\b`,
+    String.raw`\bjudgm?ents?\s+(?:for|against|goes)\b`,
+    String.raw`\b(?:wins|prevails?|prevailed|loses)\b`,
+    String.raw`\bcarr(?:y|ies|ied)\s+the\s+day\b`,
+    String.raw`\b(?:is|are|was|were)\s+(?:right|wrong|in\s+the\s+(?:right|wrong))\b`,
+    String.raw`\b(?:falls?|fell|falling)\s+short\b`,
+    String.raw`\b(?:innocent|blameless|guiltless|acquit\w*|exonerat\w*)\b`,
+    String.raw`\bguilty\b|\bculpable\b|\bat\s+fault\b|\bto\s+blame\b`,
+  ].join("|"),
+  "i",
+);
+
+/** Whether a spoken line gives the outcome away. Party names are read as names, not words. */
+export function revealsOutcome(text: string, parties?: Parties): boolean {
+  return TAKES_SIDE.test(maskNames(text, partySpans(text, parties)));
 }
 
 /** A conclusion that is always right and differs from the fallback holding, so the opinion never repeats itself. */

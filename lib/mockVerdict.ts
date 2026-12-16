@@ -20,8 +20,8 @@ const FLAVOR: Record<
     dissent: string;
     tone: (w: string, l: string) => string;
     bias: string;
-    /** Why the winner wins, in this judge's voice. */
-    why: (w: string, l: string) => string;
+    /** How this judge weighs a case, in their voice, without saying who wins. */
+    weigh: string;
     /** The line that leads into the gavel. */
     closer: string;
     lens: string;
@@ -33,7 +33,7 @@ const FLAVOR: Record<
     dissent: "I would have shared. — Juror No. 2, a bunny",
     bias: "I admit I lean toward whoever shares snacks, and I could smell crumbs on this case from the bench.",
     lens: "Kindness shown",
-    why: (w, l) => `I side with ${w}. ${w} was specific and ${l} was not; kindness matters to me, but specifics settle it.`,
+    weigh: "Kindness matters to me, but specifics settle cases, so I have sniffed every detail in both filings.",
     closer: "Everyone is a good boy. And so, with great love, the Court finds…",
     tone: (w, l) =>
       `The Court, having been briefly distracted by the mention of snacks, finds that ${w} acted from the heart while ${l} acted from the stomach.`,
@@ -44,7 +44,7 @@ const FLAVOR: Record<
     dissent: "Both of them should be in the yard. — Juror No. 5, a pig",
     bias: "I favor whoever made less noise. Neither of you qualifies, but one of you came closer.",
     lens: "Volume of fuss",
-    why: (w, l) => `I side with ${w}. ${w} gave me facts; ${l} gave me volume. Facts win, which is why I am still awake.`,
+    weigh: "Facts keep me awake; volume puts me to sleep. I have weighed which of you gave me which.",
     closer: "I would like to resume my nap. The Court finds…",
     tone: (w, l) =>
       `The Court has reviewed the filings with mounting fatigue. ${w} is marginally less tiresome than ${l}, which is the only finding this Court is prepared to make with any enthusiasm.`,
@@ -55,7 +55,7 @@ const FLAVOR: Record<
     dissent: "Precedent is a pond, and I would swim elsewhere. — Juror No. 3, a duck",
     bias: "I confess a reverence for whoever honored the old ways, and a deep suspicion of anything with a battery.",
     lens: "Fidelity to custom",
-    why: (w, l) => `The Pond sides with ${w}, who kept to the custom as it was understood. ${l} changed the rules midstream.`,
+    weigh: "The Pond honors custom as it was understood, and I have weighed both accounts against it.",
     closer: "The waters have stilled. And so, the Court finds…",
     tone: (w, l) =>
       `Since time immemorial the customs of the Pond have favored the diligent over the opportunistic, and so it is here: ${w} upheld tradition, while ${l} sought to unmake it.`,
@@ -218,21 +218,14 @@ export function mockModelVerdict(input: CaseInput): ModelVerdict {
         },
       ];
 
-  const monologue = shared
-    ? [
-        `${p} tells me ${q(kp.line, 70)}. ${d} tells me ${q(kd.line, 70)}.`,
-        `Both of those are concrete. Both are believable. And each of you leaves out your own part.`,
-        `${p} has a point. So does ${d}. That is exactly the problem.`,
-        `Each of you did the very thing you accuse the other of. Neither of you comes to this Court with clean paws.`,
-        flavor.closer,
-      ]
-    : [
-        `${p} tells me ${q(kp.line, 70)}. ${d} tells me ${q(kd.line, 70)}.`,
-        `What decided it was this, from ${w}: ${q(kw.line, 110)}. ${kw.promise ? "That is an expectation set before the fight." : "That is a fact, not a feeling."}`,
-        `${l}, your best point is ${q(kl.line, 80)}. Fair. But it does not answer what ${w} told me.`,
-        flavor.why(w, l),
-        flavor.closer,
-      ];
+  // Spoken before the gavel: the same build-up whoever wins, so it gives nothing away.
+  const monologue = [
+    `${p} tells me ${q(kp.line, 70)}. ${d} tells me ${q(kd.line, 70)}.`,
+    `Both of those are concrete, and each of you has a real point. The record will have to settle it.`,
+    flavor.weigh,
+    `So the question before this Court is whether, in the matter of ${topic}, a fair expectation was broken.`,
+    flavor.closer,
+  ];
 
   return {
     outOfJurisdiction: false,

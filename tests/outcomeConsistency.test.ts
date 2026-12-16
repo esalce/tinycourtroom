@@ -117,9 +117,9 @@ describe("both, tie and name edge cases", () => {
   it("both_guilty: 'not guilty' anywhere contradicts, 'guilty' does not", () => {
     expect(contradictsWinner("Neither Party Is Innocent Here", "both_guilty")).toBe(false); // "neither ... innocent" means both guilty
     expect(contradictsWinner("Both Guilty; Fridge Shared", "both_guilty")).toBe(false);
-    const v = finalizeVerdict({ ...base(), winner: "both_guilty", headline: "Nobody Acquitted Today", monologue: ["Both of you fell short."] });
+    const v = finalizeVerdict({ ...base(), winner: "both_guilty", headline: "Nobody Acquitted Today", monologue: ["The fridge has seen things."] });
     expect(v.headline).toBe(fallbackHeadline("both_guilty"));
-    expect(v.monologue).toEqual(["Both of you fell short."]);
+    expect(v.monologue).toEqual(["The fridge has seen things."]);
   });
 
   it("a tie in the mock judge resolves to a real outcome that stays consistent", () => {

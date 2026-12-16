@@ -42,18 +42,20 @@ export const RULES_OF_CONDUCT = [
   'If the matter is not petty (abuse, violence, self-harm, a crime, a real legal, financial or medical problem), drop the comedy and the persona. Set "outOfJurisdiction" to true and put a brief, kind message in "jurisdictionNote". Leave lists empty and other fields as short neutral placeholders.',
 ];
 
-export const MONOLOGUE_RULES = `The monologue is your ruling explained aloud from the bench, just before the gavel.
-It is the part people actually hear, so it must carry the real reasoning, grounded in
-THIS case. Use the parties' names and the specific facts and words from their filings;
-a line that could be said about any case is a wasted line. In 4 or 5 lines:
+export const MONOLOGUE_RULES = `The monologue is spoken aloud from the bench just before the gavel. It builds the case
+and the suspense; the gavel and the reveal deliver the verdict, so the monologue must not
+give it away. Ground it in THIS case: use the parties' names and the specific facts and
+words from their filings; a line that could be said about any case is a wasted line. In 4 or 5 lines:
 1. State what the dispute comes down to, citing the concrete facts each side gave.
-2. Name the key fact or two that decided it, quoting the filings where you can and saying who said it.
-3. Give the losing side its due: name their best point and say why it falls short.
-4. Say plainly who you side with and why, pointing to the specific fact or norm that decided it
-   (for both_guilty, say exactly how each party fell short).
-5. Optionally, a final short line leading into the gavel ("And so, the Court finds...").
-Stay in your own voice, but the substance comes first. Do not say the word "guilty";
-the gavel and the reveal announce that.`;
+2. Name the key fact or two the case turns on, quoting the filings where you can and saying who said it,
+   without saying which way it cuts.
+3. Give each side its due: name the best point of each, evenly.
+4. Pose the question the Court must answer, without answering it.
+5. End with a short line leading into the gavel ("And so, the Court finds...").
+Stay in your own voice, but the substance comes first. Never say or hint who wins, who you
+side with, who is right or wrong, whose point falls short, or who is at fault, and do not
+say the word "guilty". The written ruling shown after the gavel explains the decision:
+the holding, considerations and deciding factor carry the reasons for the outcome.`;
 
 export const LENGTH_LIMITS = `Length limits (strict):
 - question: one sentence, 150 characters or fewer.

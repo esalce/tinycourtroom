@@ -14,6 +14,7 @@ import { CASES_PER_HOUR, clientIp, createMemoryLimiter, getRateLimiter, type Rat
 import { checkServerConfig, type Env } from "@/lib/serverConfig";
 import { mockModelVerdict } from "@/lib/mockVerdict";
 import { JUDGE_IDS } from "@/lib/judges";
+import { revealsOutcome } from "@/lib/outcome";
 import { VERDICT_LIMITS, VerdictSchema, WEIGHTS, finalizeVerdict, type CaseInput, type ModelVerdict, type Verdict } from "@/lib/schema";
 
 const input: CaseInput = {
@@ -605,18 +606,16 @@ describe("mockVerdict", () => {
       expect(v.biasDisclosure).toBe(norm(raw.biasDisclosure));
     });
 
-    it.each(cases)("%s / %s: the monologue argues from this case and names the side it takes", (_j, _d, c) => {
+    it.each(cases)("%s / %s: the monologue argues from this case and keeps the outcome for the reveal", (_j, _d, c) => {
       const raw = mockModelVerdict(c);
       const said = raw.monologue.join(" ");
       expect(said).toContain(c.plaintiff.name);
       expect(said).toContain(c.defendant.name);
       expect(said).toContain(c.plaintiff.argument.split(/\s+/)[0]);
       expect(said).toContain(c.defendant.argument.split(/\s+/)[0]);
-      if (raw.winner !== "both_guilty") {
-        const w = raw.winner === "plaintiff" ? c.plaintiff.name : c.defendant.name;
-        expect(said).toMatch(new RegExp(`side[s]? with ${w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`));
-      }
-      expect(said).not.toMatch(/guilty/i);
+      const parties = { plaintiff: c.plaintiff.name, defendant: c.defendant.name };
+      for (const line of raw.monologue) expect(revealsOutcome(line, parties), line).toBe(false);
+      expect(said).not.toMatch(/guilty|side[s]? with/i);
     });
 
     const SHARED: CaseInput = {

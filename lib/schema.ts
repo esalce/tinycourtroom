@@ -1,4 +1,4 @@
-import { consistentSentences, contradictsWinner, fallbackConclusion, fallbackHeadline, fallbackHolding, fallbackLine, type Parties } from "./outcome";
+import { consistentSentences, contradictsWinner, fallbackConclusion, fallbackHeadline, fallbackHolding, fallbackLine, revealsOutcome, type Parties } from "./outcome";
 import { z } from "zod";
 import { JUDGE_IDS } from "./judges";
 
@@ -212,7 +212,7 @@ export const ModelVerdictSchema = z.object({
   monologue: z
     .array(z.string())
     .describe(
-      `4 or 5 lines (170 characters each at most) you say aloud from the bench before the gavel: what the dispute comes down to (with the case's specific facts), the key fact or two that decided it, the losing side's best point and why it falls short, and who you side with and exactly why. Use the parties' names. Never say \"guilty\". ${ATTRIBUTE_CLAIMS} ${NAMES_NOT_PRONOUNS} Empty if out of jurisdiction.`,
+      `4 or 5 lines (170 characters each at most) you say aloud from the bench before the gavel, building suspense: what the dispute comes down to (with the case's specific facts), the key fact or two the case turns on, each side's best point, and the question the Court must answer, ending on a line that leads into the gavel. Do not reveal or hint at the outcome: never say who wins, who you side with, who is right, whose point falls short or who is at fault; the reveal after the gavel does that. Use the parties' names. Never say \"guilty\". ${ATTRIBUTE_CLAIMS} ${NAMES_NOT_PRONOUNS} Empty if out of jurisdiction.`,
     ),
   headline: z
     .string()
@@ -379,11 +379,12 @@ export function finalizeVerdict(raw: ModelVerdict, parties?: Parties): Verdict {
   if (monologue.length < 1) {
     throw new VerdictFormatError("The judge said nothing from the bench.");
   }
-  // Drop spoken lines whose guilt wording contradicts the winner. If none is
-  // left, say the outcome plainly rather than keep a known contradiction.
-  const consistent = monologue.filter((l) => !contradictsWinner(l, raw.winner, parties));
-  if (consistent.length < monologue.length) {
-    monologue.splice(0, monologue.length, ...(consistent.length ? consistent : [fallbackLine(raw.winner)]));
+  // The monologue is spoken before the gavel. Drop lines that contradict the
+  // winner or give the outcome away; if none is left, lead into the gavel
+  // without naming the outcome.
+  const kept = monologue.filter((l) => !contradictsWinner(l, raw.winner, parties) && !revealsOutcome(l, parties));
+  if (kept.length < monologue.length) {
+    monologue.splice(0, monologue.length, ...(kept.length ? kept : [fallbackLine(raw.winner)]));
   }
 
   const order = clampText(
