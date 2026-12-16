@@ -1,0 +1,260 @@
+.overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 90;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  /* 2x2 see-through dither: the courtroom shows behind */
+  background-image:
+    linear-gradient(45deg, var(--page-dark) 25%, transparent 25%, transparent 75%, var(--page-dark) 75%),
+    linear-gradient(45deg, var(--page-dark) 25%, transparent 25%, transparent 75%, var(--page-dark) 75%);
+  background-size: 4px 4px;
+  background-position: 0 0, 2px 2px;
+}
+
+.card {
+  width: min(620px, 100%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 18px;
+  padding: 26px 24px 20px;
+  text-align: center;
+}
+
+.logo {
+  margin: 0;
+  font-family: var(--font-press);
+  font-size: clamp(24px, 5.2vw, 44px);
+  line-height: 1.15;
+  color: var(--gold);
+  text-shadow:
+    3px 0 0 var(--ink),
+    -3px 0 0 var(--ink),
+    0 3px 0 var(--ink),
+    0 -3px 0 var(--ink),
+    3px 3px 0 var(--ink),
+    -3px -3px 0 var(--ink),
+    3px -3px 0 var(--ink),
+    -3px 3px 0 var(--ink),
+    6px 7px 0 var(--red);
+}
+.logo span {
+  display: inline-block;
+}
+.logo:focus,
+.heading:focus {
+  outline: none;
+}
+
+.tagline {
+  margin: -4px 0 0;
+  font-size: 18px;
+  line-height: 1.35;
+  color: var(--muted-ink);
+}
+
+.primary {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 18px;
+}
+.start {
+  min-width: 170px;
+  min-height: 54px;
+  font-size: 16px;
+}
+
+/* ---------- theme picker ---------- */
+
+.picker {
+  width: 100%;
+  margin: 0;
+  padding: 12px 10px 8px;
+  border: 0;
+  box-shadow: inset 0 0 0 3px var(--ink);
+  background: #fff8e6;
+}
+.picker legend {
+  padding: 0 8px;
+  font-family: var(--font-press);
+  font-size: 11px;
+  text-transform: uppercase;
+  background: var(--cream);
+  box-shadow: 0 0 0 3px var(--ink);
+}
+.swatches {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 8px;
+}
+.swatch {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 2px;
+  cursor: pointer;
+}
+.chip {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  width: 44px;
+  height: 44px;
+  box-shadow: 0 0 0 3px var(--ink);
+}
+.chip i {
+  display: block;
+}
+.swatch[data-checked="true"] .chip {
+  box-shadow:
+    0 0 0 3px var(--ink),
+    0 0 0 7px var(--gold),
+    0 0 0 10px var(--ink);
+}
+.swatch:has(input:focus-visible) .chip {
+  outline: 3px solid var(--plum);
+  outline-offset: 10px;
+}
+.swatchName {
+  font-family: var(--font-press);
+  font-size: 9px;
+  line-height: 1.3;
+}
+.swatch[data-checked="true"] .swatchName {
+  color: var(--red-ink);
+}
+.blurb {
+  min-height: 2.6em;
+  margin: 8px 0 0;
+  font-size: 16px;
+  line-height: 1.35;
+}
+
+.footerRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 12px 18px;
+}
+.fine {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-style: italic;
+  font-size: 16px;
+  color: var(--muted-ink);
+}
+
+/* ---------- how to play ---------- */
+
+.howto {
+  width: min(720px, 100%);
+  align-items: stretch;
+  text-align: left;
+  gap: 14px;
+}
+.heading {
+  margin: 0;
+  font-family: var(--font-press);
+  font-size: 20px;
+  text-align: center;
+}
+.steps {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 14px;
+}
+.steps > li {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr);
+  gap: 14px;
+  align-items: start;
+}
+.steps h3 {
+  margin: 4px 0 4px;
+  font-family: var(--font-press);
+  font-size: 12px;
+  line-height: 1.4;
+}
+.steps p {
+  margin: 0;
+  font-size: 16px;
+  line-height: 1.4;
+}
+.judges {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 16px;
+  line-height: 1.4;
+}
+.icon {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  background: var(--plum);
+  box-shadow: 0 0 0 3px var(--ink);
+}
+.icon > div {
+  position: relative !important;
+  left: auto !important;
+  top: auto !important;
+}
+.rise {
+  font-family: var(--font-press);
+  font-size: 10px;
+  line-height: 1.5;
+  color: var(--gold);
+  text-align: center;
+}
+.tip {
+  margin: 0;
+  padding: 8px 10px;
+  font-size: 16px;
+  background: #fff8e6;
+  box-shadow: inset 0 0 0 2px var(--ink);
+}
+.howto .primary {
+  justify-content: center;
+}
+
+@media (max-width: 560px) {
+  .card {
+    padding: 20px 14px 16px;
+    gap: 14px;
+  }
+  .swatches {
+    gap: 4px;
+  }
+  .chip {
+    width: 36px;
+    height: 36px;
+  }
+  .swatchName {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+  }
+  .steps > li {
+    grid-template-columns: 48px minmax(0, 1fr);
+    gap: 10px;
+  }
+  .icon {
+    width: 48px;
+    height: 48px;
+  }
+  .start {
+    min-width: 140px;
+  }
+}

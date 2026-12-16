@@ -53,6 +53,7 @@ export function buildDeliberation(env: AnimEnv, { isReady, onDone }: Opts) {
   });
 
   loop.call(nextStatus, [], 0);
+  loop.call(env.sfx, ["deliberate"], 0);
 
   if (reduced) {
     loop.to(q('[data-a="judgeEyes"]'), { opacity: 0.3, duration: 0.4, yoyo: true, repeat: 1 }, 0.4).to({}, { duration: LOOP_S - 1.2 });

@@ -38,7 +38,7 @@ export function allRise(env: AnimEnv): gsap.core.Timeline {
   const landed = 0.42 + 0.16 + split.chars.length * 0.07;
   tl.to(q('[data-a="world"]'), { y: 2, duration: 0.06, ease: "steps(1)", yoyo: true, repeat: 1 }, landed)
     .to(q('[data-a="juror"]'), { y: -8, duration: 0.14, ease: "steps(2)", yoyo: true, repeat: 1, stagger: 0.06 }, landed - 0.1)
-    .call(env.sfx, ["hop"], landed - 0.1)
+    .call(env.sfx, ["allRise"], landed - 0.1)
     .to(banner, { opacity: 0, duration: 0.18, ease: "steps(2)" }, landed + 0.5);
   return tl;
 }
@@ -50,11 +50,11 @@ export function judgeEnters(env: AnimEnv): gsap.core.Timeline {
     .timeline()
     .set(wig, { y: -70, opacity: 0 })
     .to(q('[data-a="judge"], [data-a="gavel"]'), { y: 0, duration: 0.5, ease: "back.out(3)" })
-    .call(env.sfx, ["hop"], 0)
+    .call(env.sfx, ["judgeEnters"], 0)
     .set(wig, { opacity: 1 }, 0.62)
     .to(wig, { y: 0, duration: 0.65, ease: "wigDrop" }, 0.62)
     .to(wig, { scaleY: 0.7, scaleX: 1.2, duration: 0.65, ease: "wigDrop-squash" }, 0.62)
-    .call(env.sfx, ["blip"], 0.92)
+    .call(env.sfx, ["hop"], 1.22) // wig lands after the processional
     .to({}, { duration: 0.1 });
 }
 

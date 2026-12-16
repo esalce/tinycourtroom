@@ -2,11 +2,13 @@ import { PixelSprite } from "./PixelSprite";
 import { CHAR_PX, JUROR_OFFSETS, type Rect } from "./layout";
 import { JURORS } from "@/sprites/characters";
 import { PALETTE } from "@/sprites/palette";
+import { useTheme } from "./ThemeContext";
 import styles from "./Scene.module.css";
 
 const SHIRTS = [PALETTE.gold, PALETTE.pink, PALETTE.mint, PALETTE.red, PALETTE.cream, PALETTE.woodLight];
 
 export function JuryBox({ box }: { box: Rect }) {
+  const room = useTheme().room;
   const seats = [
     ...JUROR_OFFSETS.back.map((dx) => ({ x: box.x + dx, y: box.y - 30 })),
     ...JUROR_OFFSETS.front.map((dx) => ({ x: box.x + dx, y: box.y - 16 })),
@@ -22,8 +24,8 @@ export function JuryBox({ box }: { box: Rect }) {
         aria-hidden="true"
       >
         <rect x={0} y={0} width={box.w - 4} height={6} fill={PALETTE.ink} />
-        <rect x={1} y={1} width={box.w - 6} height={2} fill={PALETTE.woodLight} />
-        <rect x={1} y={3} width={box.w - 6} height={2} fill={PALETTE.wood} />
+        <rect x={1} y={1} width={box.w - 6} height={2} fill={room.woodLight} />
+        <rect x={1} y={3} width={box.w - 6} height={2} fill={room.wood} />
       </svg>
       {seats.map((seat, i) => {
         const juror = JURORS[i];
@@ -59,21 +61,22 @@ export function JuryBox({ box }: { box: Rect }) {
 
 /** A wood panel with stepped corners, a highlight ledge and inset panels. */
 export function WoodPanel({ w, h, insets = true }: { w: number; h: number; insets?: boolean }) {
+  const room = useTheme().room;
   const panels = Math.max(1, Math.round(w / 34));
   const pw = (w - 8 - (panels - 1) * 4) / panels;
   return (
     <g>
       <rect x={1} y={0} width={w - 2} height={h} fill={PALETTE.ink} />
       <rect x={0} y={1} width={w} height={h - 1} fill={PALETTE.ink} />
-      <rect x={1} y={1} width={w - 2} height={h - 2} fill={PALETTE.wood} />
-      <rect x={1} y={1} width={w - 2} height={4} fill={PALETTE.woodLight} />
+      <rect x={1} y={1} width={w - 2} height={h - 2} fill={room.wood} />
+      <rect x={1} y={1} width={w - 2} height={4} fill={room.woodLight} />
       <rect x={1} y={5} width={w - 2} height={1} fill={PALETTE.ink} />
-      <rect x={1} y={h - 4} width={w - 2} height={3} fill={PALETTE.woodDark} />
+      <rect x={1} y={h - 4} width={w - 2} height={3} fill={room.woodDark} />
       {insets &&
         Array.from({ length: panels }).map((_, i) => (
           <g key={i}>
-            <rect x={4 + i * (pw + 4)} y={9} width={pw} height={h - 16} fill={PALETTE.woodDark} />
-            <rect x={5 + i * (pw + 4)} y={10} width={pw - 1} height={h - 17} fill={PALETTE.wood} />
+            <rect x={4 + i * (pw + 4)} y={9} width={pw} height={h - 16} fill={room.woodDark} />
+            <rect x={5 + i * (pw + 4)} y={10} width={pw - 1} height={h - 17} fill={room.wood} />
           </g>
         ))}
     </g>

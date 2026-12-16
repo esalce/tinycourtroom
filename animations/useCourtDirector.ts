@@ -11,14 +11,16 @@ import type { Phase } from "@/lib/caseMachine";
 import type { Verdict } from "@/lib/schema";
 import type { SceneLayout } from "@/components/layout";
 import { play } from "@/lib/sound";
+import type { Theme } from "@/lib/themes";
 
 interface DirectorProps {
   rootRef: RefObject<HTMLElement | null>;
   phase: Phase;
   runId: number;
-  /** Changes whenever the scene remounts (orientation or judge). */
+  /** Changes whenever the scene remounts (orientation, judge or theme). */
   sceneKey: string;
   layout: SceneLayout;
+  theme: Theme;
   focusSide: "plaintiff" | "defendant" | null;
   verdict: Verdict | null;
   hasError: boolean;
@@ -54,6 +56,7 @@ export function useCourtDirector(p: DirectorProps) {
     reduced,
     sfx: play,
     particles: particles.current!,
+    theme: latest.current.theme,
   });
 
   // Ambient: clouds, all phases.

@@ -32,11 +32,11 @@ body {
 }
 
 body {
-  background-color: var(--ink);
+  background-color: var(--page, var(--ink));
   /* 2x2 dither of ink and shadow */
   background-image:
-    linear-gradient(45deg, var(--shadow) 25%, transparent 25%, transparent 75%, var(--shadow) 75%),
-    linear-gradient(45deg, var(--shadow) 25%, transparent 25%, transparent 75%, var(--shadow) 75%);
+    linear-gradient(45deg, var(--page-dark, var(--shadow)) 25%, transparent 25%, transparent 75%, var(--page-dark, var(--shadow)) 75%),
+    linear-gradient(45deg, var(--page-dark, var(--shadow)) 25%, transparent 25%, transparent 75%, var(--page-dark, var(--shadow)) 75%);
   background-size: 4px 4px;
   background-position: 0 0, 2px 2px;
   color: var(--cream);
@@ -155,4 +155,34 @@ select {
   position: absolute;
   width: 3px;
   height: 2px;
+}
+
+/* Seasonal weather, created by GSAP at runtime inside the scene. */
+.tc-weather {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 2px;
+  height: 2px;
+}
+.tc-weather[data-kind="snow"] {
+  width: 2px;
+  height: 2px;
+}
+.tc-weather[data-kind="petals"] {
+  width: 3px;
+  height: 2px;
+}
+.tc-weather[data-kind="leaves"] {
+  width: 3px;
+  height: 3px;
+  box-shadow: 1px 1px 0 0 rgba(43, 27, 61, 0.6);
+}
+.tc-weather[data-kind="motes"] {
+  width: 1px;
+  height: 1px;
+}
+.tc-weather[data-kind="sparkles"] {
+  width: 1px;
+  height: 1px;
 }

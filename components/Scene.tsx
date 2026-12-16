@@ -6,6 +6,8 @@ import type { SceneLayout } from "./layout";
 import { CLOUD, PAPER, PUDDLE } from "@/sprites/characters";
 import { PALETTE } from "@/sprites/palette";
 import { getJudge, type JudgeId } from "@/lib/judges";
+import { ThemeDecor } from "./ThemeDecor";
+import { useTheme } from "./ThemeContext";
 import styles from "./Scene.module.css";
 
 interface SceneProps {
@@ -19,12 +21,14 @@ interface SceneProps {
 
 export function Scene({ layout: L, judge, plaintiffName, defendantName, plaintiffSpeech, defendantSpeech }: SceneProps) {
   const j = getJudge(judge);
+  const room = useTheme().room;
   return (
     <div className={styles.world} data-a="world">
       <Backdrop L={L} />
       <WindowView L={L} />
-      <Flag at={L.flags[0]} cloth={PALETTE.pink} />
-      <Flag at={L.flags[1]} cloth={PALETTE.mint} />
+      <ThemeDecor layout={L} layer="back" />
+      <Flag at={L.flags[0]} cloth={room.flagA} />
+      <Flag at={L.flags[1]} cloth={room.flagB} />
       <Scales at={L.scales} />
 
       <JudgeFigure judge={judge} at={L.judge} />
@@ -71,7 +75,10 @@ export function Scene({ layout: L, judge, plaintiffName, defendantName, plaintif
         y={L.defendantStand.y - 8}
       />
 
+      <ThemeDecor layout={L} layer="front" />
+
       {/* ---------- effects ---------- */}
+      <div className={styles.weather} data-a="weather" />
       <div className={styles.dim} data-a="dim" />
       <div className={styles.papers} style={{ left: L.judge.x + 20, top: L.judge.y + 20 }}>
         {Array.from({ length: 6 }).map((_, i) => (
@@ -152,6 +159,7 @@ function Starburst() {
 }
 
 function Backdrop({ L }: { L: SceneLayout }) {
+  const room = useTheme().room;
   const pillars = L.orientation === "landscape" ? [70, 236] : [10, 156];
   return (
     <svg
@@ -163,36 +171,36 @@ function Backdrop({ L }: { L: SceneLayout }) {
     >
       <defs>
         <pattern id="dither" width="2" height="2" patternUnits="userSpaceOnUse">
-          <rect width="2" height="2" fill={PALETTE.plum} />
-          <rect width="1" height="1" fill={PALETTE.plumDark} />
-          <rect x="1" y="1" width="1" height="1" fill={PALETTE.plumDark} />
+          <rect width="2" height="2" fill={room.wall} />
+          <rect width="1" height="1" fill={room.wallDark} />
+          <rect x="1" y="1" width="1" height="1" fill={room.wallDark} />
         </pattern>
         <pattern id="floor" width="16" height="8" patternUnits="userSpaceOnUse">
-          <rect width="16" height="8" fill={PALETTE.woodDark} />
+          <rect width="16" height="8" fill={room.woodDark} />
           <rect width="16" height="1" fill={PALETTE.ink} />
           <rect x="7" y="0" width="1" height="8" fill={PALETTE.ink} opacity="0.35" />
-          <rect x="1" y="2" width="5" height="1" fill={PALETTE.wood} />
+          <rect x="1" y="2" width="5" height="1" fill={room.wood} />
         </pattern>
         <pattern id="floorDither" width="2" height="2" patternUnits="userSpaceOnUse">
           <rect width="1" height="1" fill={PALETTE.ink} />
           <rect x="1" y="1" width="1" height="1" fill={PALETTE.ink} />
         </pattern>
       </defs>
-      <rect width={L.W} height={L.floorY} fill={PALETTE.plum} />
+      <rect width={L.W} height={L.floorY} fill={room.wall} />
       {/* wainscot band, dithered */}
       <rect y={L.floorY - 26} width={L.W} height={26} fill="url(#dither)" />
       <rect y={L.floorY - 27} width={L.W} height={1} fill={PALETTE.ink} />
       {/* pillars */}
       {pillars.map((x) => (
         <g key={x}>
-          <rect x={x} y={0} width={14} height={L.floorY} fill={PALETTE.plumDark} />
-          <rect x={x + 2} y={0} width={2} height={L.floorY} fill={PALETTE.plum} />
+          <rect x={x} y={0} width={14} height={L.floorY} fill={room.wallDark} />
+          <rect x={x + 2} y={0} width={2} height={L.floorY} fill={room.wall} />
           <rect x={x - 2} y={L.floorY - 6} width={18} height={6} fill={PALETTE.ink} />
         </g>
       ))}
       {/* crown moulding */}
       <rect y={0} width={L.W} height={3} fill={PALETTE.ink} />
-      <rect y={3} width={L.W} height={1} fill={PALETTE.woodLight} />
+      <rect y={3} width={L.W} height={1} fill={room.woodLight} />
       {/* floor */}
       <rect y={L.floorY} width={L.W} height={L.H - L.floorY} fill="url(#floor)" />
       <rect y={L.floorY} width={L.W} height={4} fill="url(#floorDither)" />
@@ -203,7 +211,7 @@ function Backdrop({ L }: { L: SceneLayout }) {
         y={L.bench.y + L.bench.h - 2}
         width={L.bench.w - 20}
         height={L.orientation === "landscape" ? 46 : 30}
-        fill={PALETTE.red}
+        fill={room.rug}
       />
       <rect
         x={L.bench.x + 13}
@@ -211,7 +219,7 @@ function Backdrop({ L }: { L: SceneLayout }) {
         width={L.bench.w - 26}
         height={L.orientation === "landscape" ? 40 : 24}
         fill="none"
-        stroke={PALETTE.gold}
+        stroke={room.rugTrim}
         strokeWidth="1"
       />
     </svg>
@@ -220,9 +228,10 @@ function Backdrop({ L }: { L: SceneLayout }) {
 
 function WindowView({ L }: { L: SceneLayout }) {
   const r = L.window;
+  const room = useTheme().room;
   return (
     <div className={styles.window} style={{ left: r.x, top: r.y, width: r.w, height: r.h }} aria-hidden="true">
-      <div className={styles.sky}>
+      <div className={styles.sky} data-a="sky" style={{ background: room.sky }}>
         <PixelSprite matrix={CLOUD} px={1} anim="cloud" x={4} y={6} />
         <PixelSprite matrix={CLOUD} px={2} anim="cloud" x={r.w - 10} y={18} />
       </div>
@@ -236,10 +245,10 @@ function WindowView({ L }: { L: SceneLayout }) {
         <rect x={0} y={r.h - 3} width={r.w} height={3} fill={PALETTE.ink} />
         <rect x={0} y={0} width={3} height={r.h} fill={PALETTE.ink} />
         <rect x={r.w - 3} y={0} width={3} height={r.h} fill={PALETTE.ink} />
-        <rect x={1} y={1} width={r.w - 2} height={1} fill={PALETTE.woodLight} />
+        <rect x={1} y={1} width={r.w - 2} height={1} fill={room.woodLight} />
         <rect x={Math.floor(r.w / 2) - 1} y={0} width={2} height={r.h} fill={PALETTE.ink} />
         <rect x={0} y={Math.floor(r.h / 2) - 1} width={r.w} height={2} fill={PALETTE.ink} />
-        <rect x={-2} y={r.h - 2} width={r.w + 4} height={3} fill={PALETTE.woodLight} />
+        <rect x={-2} y={r.h - 2} width={r.w + 4} height={3} fill={room.woodLight} />
       </svg>
     </div>
   );

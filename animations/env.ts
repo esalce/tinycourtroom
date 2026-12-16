@@ -1,6 +1,7 @@
 import { gsap, type Q } from "./register";
 import type { SceneLayout } from "@/components/layout";
 import type { Sfx } from "@/lib/sound";
+import type { Theme } from "@/lib/themes";
 
 export const MAX_PARTICLES = 80;
 
@@ -10,6 +11,7 @@ export interface AnimEnv {
   reduced: boolean;
   sfx: (s: Sfx) => void;
   particles: ParticlePool;
+  theme: Theme;
 }
 
 export function one(q: Q, sel: string): Element {

@@ -2,7 +2,6 @@ import { gsap } from "./register";
 import { one, type AnimEnv } from "./env";
 import type { Verdict } from "@/lib/schema";
 
-const CONFETTI_COLORS = ["#FFC94A", "#FF8FA8", "#7FDDBE", "#FFF3D6", "#D9364F", "#E39B5A"];
 
 interface VerdictOpts {
   verdict: Verdict;
@@ -94,7 +93,7 @@ export function react(env: AnimEnv, o: VerdictOpts) {
 
   winners.forEach((side) => {
     const body = q(`[data-a="${side}"] [data-a="body"]`);
-    tl.call(env.sfx, ["fanfare"], 0.1);
+    tl.call(env.sfx, ["verdictWin"], 0.1);
     if (reduced) return;
     tl.fromTo(body, { y: -26 }, { y: 0, duration: 0.8, ease: "winnerBounce", repeat: 1 }, 0.1)
       .fromTo(body, { scaleY: 1, scaleX: 1 }, { scaleY: 0.8, scaleX: 1.15, duration: 0.8, ease: "winnerBounce-squash", repeat: 1 }, 0.1)
@@ -103,10 +102,11 @@ export function react(env: AnimEnv, o: VerdictOpts) {
       .call(() => confetti(env, side === "plaintiff" ? L.plaintiff.x + 16 : L.defendant.x + 16, side === "plaintiff" ? L.plaintiff.y : L.defendant.y), [], 0.15);
   });
 
+  // One sound for the losing side(s): a deflate once the winner's jingle ends, or the both-guilty sting.
+  tl.call(env.sfx, [winners.length ? "deflate" : "verdictBoth"], winners.length ? 1.5 : 0.1);
   losers.forEach((side) => {
     const body = q(`[data-a="${side}"] [data-a="body"]`);
     const puddle = q(`[data-a="${side === "plaintiff" ? "puddleP" : "puddleD"}"]`);
-    tl.call(env.sfx, ["trombone"], winners.length ? 0.9 : 0.1);
     if (reduced) {
       tl.to(body, { opacity: 0, duration: 0.6 }, 0.3).to(puddle, { opacity: 1, duration: 0.6 }, 0.3);
       return;
@@ -191,7 +191,7 @@ function confetti(env: AnimEnv, x: number, y: number) {
   const bits = env.particles.spawn(60, "tc-confetti", (el, i) => {
     el.style.left = `${x}px`;
     el.style.top = `${y}px`;
-    el.style.background = CONFETTI_COLORS[i % CONFETTI_COLORS.length];
+    el.style.background = env.theme.confetti[i % env.theme.confetti.length];
   });
   bits.forEach((el, i) => {
     gsap.to(el, {

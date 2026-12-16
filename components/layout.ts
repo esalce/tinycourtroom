@@ -101,13 +101,13 @@ export const LAYOUTS: Record<Orientation, SceneLayout> = {
   },
 };
 
-/** Pick orientation and an integer scale where possible. */
+/** Pick orientation and the largest scale that fits, so the stage fills the screen. */
 export function fitStage(availW: number, availH: number): { orientation: Orientation; scale: number } {
   const orientation: Orientation = availW >= availH ? "landscape" : "portrait";
   const { W, H } = LAYOUTS[orientation];
   const raw = Math.min(availW / W, availH / H);
+  // Snap to whole numbers when that costs almost nothing; otherwise fill exactly.
   const whole = Math.floor(raw);
-  // Whole-number scaling where it does not waste too much room; otherwise fill.
-  const scale = whole >= 2 ? whole : Math.max(1, Math.floor(raw * 20) / 20);
+  const scale = whole >= 2 && whole / raw > 0.97 ? whole : Math.max(1, Math.floor(raw * 100) / 100);
   return { orientation, scale };
 }

@@ -451,3 +451,11 @@
 .revealHeadline:empty {
   display: none;
 }
+
+.weather {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 12;
+}

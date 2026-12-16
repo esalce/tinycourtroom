@@ -4,6 +4,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, u
 import { Scene, SceneFx } from "./Scene";
 import { CaseForm } from "./CaseForm";
 import { SceneControls } from "./SceneControls";
+import { TitleScreen, type Screen } from "./TitleScreen";
 import { VerdictLayer } from "./VerdictLayer";
 import { fitStage, LAYOUTS, type Orientation, type Rect } from "./layout";
 import { useCourtDirector } from "@/animations/useCourtDirector";
@@ -11,15 +12,28 @@ import { caseReducer, createCaseMeta, initialCaseState } from "@/lib/caseMachine
 import { pickSample } from "@/lib/sampleCases";
 import { VerdictSchema, type ApiErrorBody, type CaseInput } from "@/lib/schema";
 import { getJudge } from "@/lib/judges";
+import { ThemeProvider } from "./ThemeContext";
+import { getTheme, loadTheme, saveTheme, type ThemeId } from "@/lib/themes";
+import { play, setSoundTheme } from "@/lib/sound";
 import styles from "./Courtroom.module.css";
 
-const CHROME_H = 56 + 48 + 16; // header + status line + padding
 const CLIENT_TIMEOUT_MS = 55_000;
+
+const THEMES_STATUS: Record<ThemeId, string> = {
+  winter: "Happy holidays from the bench.",
+  spring: "The court is in bloom.",
+  summer: "Court is in session. Sunscreen is mandatory.",
+  autumn: "Court of the harvest moon.",
+  disco: "Order in the groove!",
+};
 
 export function Courtroom() {
   const [state, dispatch] = useReducer(caseReducer, initialCaseState);
   const [fit, setFit] = useState<{ orientation: Orientation; scale: number }>({ orientation: "landscape", scale: 0 });
   const [focusSide, setFocusSide] = useState<"plaintiff" | "defendant" | null>(null);
+  const [themeId, setThemeId] = useState<ThemeId>("winter");
+  const [screen, setScreen] = useState<Screen | null>("title");
+  const theme = getTheme(themeId);
   const rootRef = useRef<HTMLDivElement>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const errorHeadingRef = useRef<HTMLHeadingElement>(null);
@@ -27,19 +41,45 @@ export function Courtroom() {
   const layout = LAYOUTS[fit.orientation];
   const s = fit.scale || 2;
 
+  /* ---------- seasonal theme ---------- */
+  useEffect(() => {
+    setThemeId(loadTheme());
+  }, []);
+  useEffect(() => {
+    setSoundTheme(themeId);
+    const root = document.documentElement;
+    root.style.setProperty("--page", theme.room.page);
+    root.style.setProperty("--page-dark", theme.room.pageDark);
+    root.dataset.theme = themeId;
+  }, [themeId, theme]);
+  const chooseTheme = useCallback((id: ThemeId) => {
+    setThemeId(id);
+    saveTheme(id);
+    setSoundTheme(id);
+    play("theme");
+  }, []);
+
   /* ---------- fit the stage to the viewport ---------- */
   useLayoutEffect(() => {
     const measure = () => {
       const vw = document.documentElement.clientWidth;
       const vh = window.visualViewport?.height ?? window.innerHeight;
+      const header = rootRef.current?.querySelector("header")?.offsetHeight ?? 52;
       const w = vw - 16;
-      // On tall screens the status line may sit below the fold; the stage gets the room.
-      const h = vh - (w < vh ? CHROME_H - 48 : CHROME_H);
+      const h = vh - header - 16;
       setFit(fitStage(Math.max(w, 160), Math.max(h, 160)));
     };
     measure();
+    const header = rootRef.current?.querySelector("header");
+    const ro = header ? new ResizeObserver(measure) : null;
+    if (header) ro?.observe(header);
     window.addEventListener("resize", measure);
-    return () => window.removeEventListener("resize", measure);
+    window.visualViewport?.addEventListener("resize", measure);
+    return () => {
+      ro?.disconnect();
+      window.removeEventListener("resize", measure);
+      window.visualViewport?.removeEventListener("resize", measure);
+    };
   }, []);
 
   /* ---------- ask the court ---------- */
@@ -96,8 +136,9 @@ export function Courtroom() {
     rootRef,
     phase: state.phase,
     runId: state.runId,
-    sceneKey: `${fit.orientation}-${judgeId}`,
+    sceneKey: `${fit.orientation}-${judgeId}-${themeId}`,
     layout,
+    theme,
     focusSide: state.phase === "FILING" ? focusSide : null,
     verdict: state.verdict,
     hasError: !!state.error,
@@ -146,8 +187,30 @@ export function Courtroom() {
   const canSkip = state.phase === "IN_SESSION" || state.phase === "DELIBERATING" || state.phase === "VERDICT";
 
   return (
+    <ThemeProvider value={theme}>
     <div className={styles.app} ref={rootRef}>
-      <SceneControls canSkip={canSkip} onSkip={director.skip} />
+      <SceneControls
+        canSkip={canSkip}
+        onSkip={director.skip}
+        themeId={themeId}
+        onTheme={chooseTheme}
+        onHome={state.phase === "FILING" && !screen ? () => setScreen("title") : undefined}
+        status={
+          <>
+          {state.phase === "DELIBERATING" ? (
+            <span key="deliberating" data-a="status" />
+          ) : (
+            <span key={state.phase}>
+              {state.phase === "FILING" && (screen ? THEMES_STATUS[themeId] : "The court is accepting filings.")}
+              {state.phase === "IN_SESSION" && (state.replay ? "Replaying the trial…" : "Court is in session.")}
+              {state.phase === "VERDICT" &&
+                (state.verdict?.outOfJurisdiction ? "The court has adjourned." : "The ruling has been entered.")}
+              {state.phase === "ERROR" && "Court is in recess."}
+            </span>
+          )}
+          </>
+        }
+      />
 
       <main className={styles.main}>
         <div
@@ -168,7 +231,7 @@ export function Courtroom() {
             aria-hidden="true"
           >
             <Scene
-              key={`${fit.orientation}-${judgeId}`}
+              key={`${fit.orientation}-${judgeId}-${themeId}`}
               layout={layout}
               judge={judgeId}
               plaintiffName={pName}
@@ -179,7 +242,27 @@ export function Courtroom() {
             <SceneFx layout={layout} />
           </div>
 
-          {state.phase === "FILING" && (
+          {state.phase === "FILING" && screen && (
+            <TitleScreen
+              screen={screen}
+              themeId={themeId}
+              onTheme={chooseTheme}
+              onStart={() => {
+                play("start");
+                setScreen(null);
+              }}
+              onHowTo={() => {
+                play("page");
+                setScreen("howto");
+              }}
+              onBack={() => {
+                play("page");
+                setScreen("title");
+              }}
+            />
+          )}
+
+          {state.phase === "FILING" && !screen && (
             <CaseForm
               draft={state.draft}
               style={px(dialogRect)}
@@ -229,24 +312,11 @@ export function Courtroom() {
           )}
         </div>
 
-        <p className={styles.status} aria-hidden="true">
-          {state.phase === "DELIBERATING" ? (
-            <span key="deliberating" data-a="status" />
-          ) : (
-            <span key={state.phase}>
-              {state.phase === "FILING" && "The court is accepting filings."}
-              {state.phase === "IN_SESSION" && (state.replay ? "Replaying the trial…" : "Court is in session.")}
-              {state.phase === "VERDICT" &&
-                (state.verdict?.outOfJurisdiction ? "The court has adjourned." : "The ruling has been entered.")}
-              {state.phase === "ERROR" && "Court is in recess."}
-            </span>
-          )}
-        </p>
-
         <div aria-live="polite" aria-atomic="true" className="sr-only">
           {announcement}
         </div>
       </main>
     </div>
+    </ThemeProvider>
   );
 }
