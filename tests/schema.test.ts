@@ -128,6 +128,10 @@ const raw = (over: Partial<ModelVerdict> = {}): ModelVerdict => ({
     plaintiff: "Eddie paid for the dumplings and was saving the last one.",
     defendant: "It sat unclaimed for forty minutes in a shared fridge.",
   },
+  keyFacts: [
+    { fact: 'Sam: "It sat unclaimed for forty minutes in a shared fridge."', favors: "defendant", why: "Forty minutes in a shared fridge is a long time to leave food unmarked." },
+    { fact: 'Eddie: "I paid for the dumplings."', favors: "plaintiff", why: "Paying for it gives Eddie a real claim, but not a label." },
+  ],
   considerations: [
     {
       point: "Who paid for the dumplings",
@@ -279,11 +283,11 @@ describe("finalizeVerdict: deliberation fields", () => {
     expect([...FAVORS]).toEqual(["plaintiff", "defendant", "neither"]);
     expect(VERDICT_LIMITS).toMatchObject({
       point: 70,
-      analysis: 280,
+      analysis: 480,
       biasDisclosure: 260,
-      monologueLine: 150,
+      monologueLine: 180,
       maxConsiderations: 4,
-      maxMonologue: 4,
+      maxMonologue: 5,
     });
   });
 
@@ -362,9 +366,24 @@ describe("finalizeVerdict: deliberation fields", () => {
     expect(v.considerations).toHaveLength(VERDICT_LIMITS.maxConsiderations);
   });
 
-  it("drops blank monologue lines and keeps at most 4", () => {
-    const v = finalizeVerdict(raw({ monologue: ["", "one", "  \n ", "two", "three", "four", "five"] }));
-    expect(v.monologue).toEqual(["one", "two", "three", "four"]);
+  it("keeps key facts, clamps them, and drops empty ones", () => {
+    const v = finalizeVerdict(
+      raw({
+        keyFacts: [
+          { fact: "x".repeat(400), favors: "plaintiff", why: "Because." },
+          { fact: " ", favors: "defendant", why: "Dropped." },
+          { fact: "Real fact.", favors: "bogus" as never, why: "Odd side." },
+        ],
+      }),
+    );
+    expect(v.keyFacts).toHaveLength(2);
+    expect(v.keyFacts[0].fact.length).toBeLessThanOrEqual(VERDICT_LIMITS.fact);
+    expect(v.keyFacts[1].favors).toBe("neither");
+  });
+
+  it("drops blank monologue lines and keeps at most 5", () => {
+    const v = finalizeVerdict(raw({ monologue: ["", "one", "  \n ", "two", "three", "four", "five", "six"] }));
+    expect(v.monologue).toEqual(["one", "two", "three", "four", "five"]);
   });
 
   it("throws VerdictFormatError with fewer than 2 usable considerations", () => {
@@ -414,7 +433,7 @@ describe("finalizeVerdict: reasoning fields", () => {
 
   it("exports the weights and the new limits", () => {
     expect([...WEIGHTS]).toEqual(["decisive", "significant", "minor"]);
-    expect(VERDICT_LIMITS).toMatchObject({ question: 160, holding: 220, steelman: 260, decidingFactor: 260, goingForward: 240 });
+    expect(VERDICT_LIMITS).toMatchObject({ question: 160, holding: 260, steelman: 400, decidingFactor: 400, goingForward: 240 });
   });
 
   it("clamps every new text field to its limit", () => {

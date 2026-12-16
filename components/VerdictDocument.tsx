@@ -127,7 +127,7 @@ export const VerdictDocument = forwardRef<HTMLElement, Props>(function VerdictDo
           </section>
         )}
 
-        {(verdict.steelman.plaintiff || verdict.steelman.defendant) && (
+        {variant === "live" && (verdict.steelman.plaintiff || verdict.steelman.defendant) && (
           <section>
             <h3 className={styles.section}>Each Side&rsquo;s Best Argument</h3>
             <dl className={styles.steelman}>
@@ -140,6 +140,27 @@ export const VerdictDocument = forwardRef<HTMLElement, Props>(function VerdictDo
               </dt>
               <dd>{endWithPeriod(verdict.steelman.defendant)}</dd>
             </dl>
+          </section>
+        )}
+
+        {verdict.keyFacts.length > 0 && (
+          <section>
+            <h3 className={styles.section}>Key Facts the Court Relied On</h3>
+            <ul className={styles.facts}>
+              {verdict.keyFacts.map((k, i) => (
+                <li key={i}>
+                  <p className={styles.factLine}>
+                    <span className={styles.favors} data-favors={k.favors}>
+                      {k.favors === "neither"
+                        ? "Cuts both ways"
+                        : `Helps ${k.favors === "plaintiff" ? filed.plaintiff.name : filed.defendant.name}`}
+                    </span>{" "}
+                    <span className={styles.fact}>{k.fact}</span>
+                  </p>
+                  <p className={styles.factWhy}>{endWithPeriod(k.why)}</p>
+                </li>
+              ))}
+            </ul>
           </section>
         )}
 
@@ -160,7 +181,7 @@ export const VerdictDocument = forwardRef<HTMLElement, Props>(function VerdictDo
                         : `Weighs for ${c.favors === "plaintiff" ? filed.plaintiff.name : filed.defendant.name}`}
                     </span>
                   </p>
-                  <p className={styles.reasonBody}>{endWithPeriod(c.analysis)}</p>
+                  {variant === "live" && <p className={styles.reasonBody}>{endWithPeriod(c.analysis)}</p>}
                 </li>
               ))}
             </ol>

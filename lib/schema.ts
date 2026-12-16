@@ -117,15 +117,18 @@ export const VERDICT_LIMITS = {
   dissent: 200,
   jurisdictionNote: 600,
   point: 70,
-  analysis: 280,
+  analysis: 480,
+  fact: 180,
+  factWhy: 260,
+  maxKeyFacts: 4,
   biasDisclosure: 260,
-  monologueLine: 150,
+  monologueLine: 180,
   maxConsiderations: 4,
-  maxMonologue: 4,
+  maxMonologue: 5,
   question: 160,
-  holding: 220,
-  steelman: 260,
-  decidingFactor: 260,
+  holding: 260,
+  steelman: 400,
+  decidingFactor: 400,
   goingForward: 240,
 } as const;
 
@@ -156,17 +159,32 @@ export const ModelVerdictSchema = z.object({
     .describe("The question presented: the precise thing the Court must decide, in one plain sentence. Empty if out of jurisdiction."),
   steelman: z
     .object({
-      plaintiff: z.string().describe("The plaintiff's strongest argument, stated fairly, in one sentence."),
-      defendant: z.string().describe("The defendant's strongest argument, stated fairly, in one sentence."),
+      plaintiff: z
+        .string()
+        .describe("The plaintiff's strongest argument stated fairly, then plainly why it does or does not carry the day. Two or three sentences."),
+      defendant: z
+        .string()
+        .describe("The defendant's strongest argument stated fairly, then plainly why it does or does not carry the day. Two or three sentences."),
     })
     .describe("Each side's best case, in good faith, before you judge it."),
+  keyFacts: z
+    .array(
+      z.object({
+        fact: z
+          .string()
+          .describe("A specific detail from the filings that moved you: quote the party's own words where you can, or name the concrete fact (a time, a number, a promise, an admission)."),
+        favors: z.enum(FAVORS).describe("Which side this fact helps."),
+        why: z.string().describe("One or two sentences: why this fact matters to the outcome."),
+      }),
+    )
+    .describe("2 to 4 key facts from the record that decided the case, each pulled from what the parties actually wrote. Empty if out of jurisdiction."),
   considerations: z
     .array(
       z.object({
         point: z.string().describe("A 3 to 8 word label for this consideration."),
         analysis: z
           .string()
-          .describe("One or two sentences of real reasoning in your voice: the norm or fact at stake and why it cuts this way."),
+          .describe("Two to four sentences of real reasoning in your voice: name the norm at stake, point to the specific facts from the filings that bear on it, and explain why it cuts this way rather than the other."),
         favors: z.enum(FAVORS).describe("Which side this consideration favors."),
         weight: z.enum(WEIGHTS).describe("How much this consideration matters to the outcome."),
       }),
@@ -174,7 +192,7 @@ export const ModelVerdictSchema = z.object({
     .describe("Your deliberation: 2 to 4 distinct considerations, weighed before you decide. Empty if out of jurisdiction."),
   decidingFactor: z
     .string()
-    .describe("The single consideration that settled the case, and why, in one sentence. Empty if out of jurisdiction."),
+    .describe("The single consideration that settled the case and why it outweighs the other side's best point, in one or two sentences. Empty if out of jurisdiction."),
   biasDisclosure: z
     .string()
     .describe("First person, one or two sentences: which personal bias was in play and whether it affected the outcome. Empty if out of jurisdiction."),
@@ -187,7 +205,7 @@ export const ModelVerdictSchema = z.object({
   monologue: z
     .array(z.string())
     .describe(
-      "3 or 4 short lines (140 characters each at most) you say aloud from the bench before the gavel: what the dispute comes down to (with the case's specific facts), the losing side's best point and why it falls short, and who you side with and exactly why. Use the parties' names. Never say \"guilty\". Empty if out of jurisdiction.",
+      "4 or 5 lines (170 characters each at most) you say aloud from the bench before the gavel: what the dispute comes down to (with the case's specific facts), the key fact or two that decided it, the losing side's best point and why it falls short, and who you side with and exactly why. Use the parties' names. Never say \"guilty\". Empty if out of jurisdiction.",
     ),
   headline: z
     .string()
@@ -230,6 +248,15 @@ export const VerdictSchema = z.object({
     plaintiff: z.string().max(VERDICT_LIMITS.steelman),
     defendant: z.string().max(VERDICT_LIMITS.steelman),
   }),
+  keyFacts: z
+    .array(
+      z.object({
+        fact: z.string().max(VERDICT_LIMITS.fact),
+        favors: z.enum(FAVORS),
+        why: z.string().max(VERDICT_LIMITS.factWhy),
+      }),
+    )
+    .max(VERDICT_LIMITS.maxKeyFacts),
   considerations: z
     .array(
       z.object({
@@ -287,6 +314,7 @@ export function finalizeVerdict(raw: ModelVerdict): Verdict {
       jurisdictionNote: note || DEFAULT_JURISDICTION_NOTE,
       question: "",
       steelman: { plaintiff: "", defendant: "" },
+      keyFacts: [],
       considerations: [],
       decidingFactor: "",
       biasDisclosure: "",
@@ -324,6 +352,15 @@ export function finalizeVerdict(raw: ModelVerdict): Verdict {
     throw new VerdictFormatError(`Expected at least 2 considerations, got ${considerations.length}.`);
   }
 
+  const keyFacts = (raw.keyFacts ?? [])
+    .map((k) => ({
+      fact: clampText(String(k?.fact ?? ""), VERDICT_LIMITS.fact),
+      favors: FAVORS.includes(k?.favors) ? k.favors : ("neither" as const),
+      why: clampText(String(k?.why ?? ""), VERDICT_LIMITS.factWhy),
+    }))
+    .filter((k) => k.fact && k.why)
+    .slice(0, VERDICT_LIMITS.maxKeyFacts);
+
   const monologue = (raw.monologue ?? [])
     .map((l) => clampText(String(l), VERDICT_LIMITS.monologueLine))
     .filter(Boolean)
@@ -345,6 +382,7 @@ export function finalizeVerdict(raw: ModelVerdict): Verdict {
       plaintiff: clampText(raw.steelman?.plaintiff ?? "", VERDICT_LIMITS.steelman),
       defendant: clampText(raw.steelman?.defendant ?? "", VERDICT_LIMITS.steelman),
     },
+    keyFacts,
     considerations,
     decidingFactor: clampText(raw.decidingFactor ?? "", VERDICT_LIMITS.decidingFactor),
     biasDisclosure: clampText(raw.biasDisclosure ?? "", VERDICT_LIMITS.biasDisclosure),

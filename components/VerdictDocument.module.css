@@ -377,3 +377,22 @@
   font-weight: 700;
   font-style: italic;
 }
+
+.facts {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.facts li + li {
+  margin-top: 0.5em;
+}
+.factLine {
+  margin: 0;
+}
+.fact {
+  font-style: italic;
+  font-weight: 700;
+}
+.factWhy {
+  margin: 0.1em 0 0 1.4em;
+}

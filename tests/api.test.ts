@@ -30,6 +30,10 @@ const modelVerdict: ModelVerdict = {
     plaintiff: "Eddie paid for the dumplings, so the last one was his to save.",
     defendant: "Food left unclaimed in a shared fridge for forty minutes is reasonably presumed abandoned.",
   },
+  keyFacts: [
+    { fact: 'Sam: "It sat unclaimed for forty minutes in a shared fridge."', favors: "defendant", why: "Forty minutes in a shared fridge is a long time to leave food unmarked." },
+    { fact: 'Eddie: "I paid for the dumplings."', favors: "plaintiff", why: "Paying for it gives Eddie a real claim, but not a label." },
+  ],
   considerations: [
     {
       point: "The Doctrine of First Claim",
@@ -414,7 +418,8 @@ describe("mockVerdict", () => {
       const raw = mockModelVerdict(c);
       expect(raw.considerations.length).toBeGreaterThanOrEqual(3);
       expect(raw.considerations.length).toBeLessThanOrEqual(4);
-      expect(raw.monologue).toHaveLength(4);
+      expect(raw.monologue).toHaveLength(5);
+      expect(raw.keyFacts.length).toBeGreaterThanOrEqual(2);
       expect(raw.biasDisclosure.length).toBeGreaterThan(0);
 
       // The raw mock already respects the app's limits, so finalize changes nothing for these fields.
@@ -491,25 +496,55 @@ describe("mockVerdict", () => {
       expect(v.considerations.map((k) => k.weight)).toEqual(raw.considerations.map((k) => k.weight));
     });
 
+    const VAGUE = "This is just so unfair and everyone knows it.";
+    const CONCRETE = "We agreed on Monday that I get the last one, and I paid 12 dollars.";
+    const pairs: [string, string][] = [
+      [CONCRETE, VAGUE],
+      [VAGUE, CONCRETE],
+      ["Honestly it is rude and I am upset about it.", "Honestly it is rude and I am upset about it too."],
+      ["I am upset, it is rude.", "You are wrong, it is mean."],
+    ];
+
     it("holding names the winner and a decisive consideration favors the winner", () => {
       const winners = new Set<string>();
       for (const judge of JUDGE_IDS) {
-        for (let i = 0; i < 24; i++) {
-          const c: CaseInput = { ...input, judge, dispute: `Dispute number ${i}` };
-          const raw = mockModelVerdict(c);
-          winners.add(raw.winner);
-          expect(raw.considerations.some((k) => k.weight === "decisive")).toBe(true);
-          if (raw.winner === "both_guilty") continue;
-          const name = raw.winner === "plaintiff" ? c.plaintiff.name : c.defendant.name;
-          const loser = raw.winner === "plaintiff" ? c.defendant.name : c.plaintiff.name;
-          expect(raw.holding).toContain(name);
-          expect(raw.holding).not.toContain(loser);
-          expect(raw.considerations.some((k) => k.weight === "decisive" && k.favors === raw.winner)).toBe(true);
-          expect(raw.considerations.some((k) => k.weight === "decisive" && k.favors !== raw.winner && k.favors !== "neither")).toBe(false);
+        for (const [pa, da] of pairs) {
+          for (let i = 0; i < 6; i++) {
+            const c: CaseInput = {
+              ...input,
+              judge,
+              dispute: `Dispute number ${i}`,
+              plaintiff: { ...input.plaintiff, argument: pa },
+              defendant: { ...input.defendant, argument: da },
+            };
+            const raw = mockModelVerdict(c);
+            winners.add(raw.winner);
+            expect(raw.considerations.some((k) => k.weight === "decisive")).toBe(true);
+            if (raw.winner === "both_guilty") continue;
+            const name = raw.winner === "plaintiff" ? c.plaintiff.name : c.defendant.name;
+            const loser = raw.winner === "plaintiff" ? c.defendant.name : c.plaintiff.name;
+            expect(raw.holding).toContain(name);
+            expect(raw.holding).not.toContain(loser);
+            expect(raw.considerations.some((k) => k.weight === "decisive" && k.favors === raw.winner)).toBe(true);
+            expect(raw.considerations.some((k) => k.weight === "decisive" && k.favors !== raw.winner && k.favors !== "neither")).toBe(false);
+          }
         }
       }
       // The sample is large enough to exercise every outcome.
       expect([...winners].sort()).toEqual(["both_guilty", "defendant", "plaintiff"]);
+    });
+
+    it("the more concrete account wins, and its words are quoted as the deciding fact", () => {
+      for (const [pa, da, expected] of [
+        [CONCRETE, VAGUE, "plaintiff"],
+        [VAGUE, CONCRETE, "defendant"],
+      ] as const) {
+        const raw = mockModelVerdict({ ...input, plaintiff: { ...input.plaintiff, argument: pa }, defendant: { ...input.defendant, argument: da } });
+        expect(raw.winner).toBe(expected);
+        expect(raw.keyFacts[0].favors).toBe(expected);
+        expect(raw.keyFacts[0].fact).toContain("We agreed on Monday");
+        expect(raw.decidingFactor).toContain("We agreed on Monday");
+      }
     });
 
     it("[ooj] has empty deliberation fields", () => {

@@ -62,34 +62,34 @@ const FLAVOR: Record<
   },
 };
 
-/** A short, quotable piece of an argument: its first clause, cut at a word. */
+/** A short, quotable piece of text: cut at a word, with an ellipsis. */
 function gist(text: string, max = 46): string {
-  const first = text.trim().split(/(?<=[.!?])\s/)[0].replace(/[.!?]+$/, "");
+  const first = text.trim().replace(/[.!?]+$/, "");
   if (first.length <= max) return first;
   const cut = first.slice(0, max);
   return cut.slice(0, Math.max(cut.lastIndexOf(" "), 20)).replace(/[,;:]$/, "") + "…";
 }
 
-/** The bench speech: grounded in the filings, names the side and the reason. */
-function buildMonologue(input: CaseInput, winner: ModelVerdict["winner"], flavor: (typeof FLAVOR)[JudgeId]): string[] {
-  const p = input.plaintiff.name;
-  const d = input.defendant.name;
-  // Leave room for both names on the first line.
-  const room = Math.max(24, Math.min(46, Math.floor((146 - p.length - d.length - 18) / 2)));
-  const gp = gist(input.plaintiff.argument, room);
-  const gd = gist(input.defendant.argument, room);
-  const lines = [`${p} says "${gp}". ${d} says "${gd}".`];
-  if (winner === "both_guilty") {
-    lines.push(`${p} has a point. So does ${d}. That is exactly the problem.`);
-    lines.push(`Each of you did the very thing you accuse the other of. Neither of you comes to this Court with clean paws.`);
-  } else {
-    const [w, l] = winner === "plaintiff" ? [p, d] : [d, p];
-    const gl = winner === "plaintiff" ? gd : gp;
-    lines.push(`${l}, your best point is "${gl}". Fair. But it rests on a rule ${w} never agreed to.`);
-    lines.push(flavor.why(w, l));
-  }
-  lines.push(flavor.closer);
-  return lines;
+const TIME = /\b(\d+|monday|tuesday|wednesday|thursday|friday|saturday|sunday|today|yesterday|tonight|morning|night|week|weeks|month|hour|hours|minutes?|o'clock|am|pm|before|after|first|last|again|every|always|never)\b/gi;
+const PROMISE = /\b(promised|agreed|deal|told|asked|owe|owed|paid|bought|booked|spent)\b/gi;
+/** Words that point to an expectation set before the fight, not just a grievance. */
+const AGREEMENT = /\b(promised|promise|agreed|agreement|deal|rule|we said|we decided|told (me|you|him|her|them))\b/i;
+
+/** How concrete a sentence is: numbers, times, promises and quotes beat adjectives. */
+function specificity(sentence: string): number {
+  return (sentence.match(TIME)?.length ?? 0) + 2 * (sentence.match(PROMISE)?.length ?? 0) + (/["'].+["']/.test(sentence) ? 1 : 0);
+}
+
+/** The most specific sentence of an argument, and the argument's overall score. */
+function keyLine(argument: string): { line: string; score: number; promise: boolean } {
+  const sentences = argument.split(/(?<=[.!?])\s+/).map((x) => x.trim()).filter(Boolean);
+  let best = sentences[0] ?? argument;
+  for (const x of sentences) if (specificity(x) > specificity(best)) best = x;
+  return {
+    line: best,
+    score: sentences.reduce((n, x) => n + specificity(x), 0),
+    promise: AGREEMENT.test(best),
+  };
 }
 
 export function mockModelVerdict(input: CaseInput): ModelVerdict {
@@ -100,6 +100,7 @@ export function mockModelVerdict(input: CaseInput): ModelVerdict {
         "This sounds like it might be more than a petty dispute, and you deserve real support. Please talk with someone you trust or a qualified professional.",
       question: "",
       steelman: { plaintiff: "", defendant: "" },
+      keyFacts: [],
       considerations: [],
       decidingFactor: "",
       biasDisclosure: "",
@@ -118,13 +119,21 @@ export function mockModelVerdict(input: CaseInput): ModelVerdict {
   }
 
   const long = input.dispute.includes("[long]");
-  const h = hash(input.dispute + input.plaintiff.argument + input.defendant.argument);
-  const winner = (["plaintiff", "defendant", "both_guilty"] as const)[h % 3];
   const p = input.plaintiff.name;
   const d = input.defendant.name;
+  const kp = keyLine(input.plaintiff.argument);
+  const kd = keyLine(input.defendant.argument);
+  // Decide from the filings: the more concrete account wins. A near tie is
+  // shared fault; an exact tie goes against the plaintiff, who carries the burden.
+  const h = hash(input.dispute + input.plaintiff.argument + input.defendant.argument);
+  const gap = kp.score - kd.score;
+  const winner: ModelVerdict["winner"] =
+    gap > 0 ? "plaintiff" : gap < 0 ? "defendant" : h % 2 === 0 ? "both_guilty" : "defendant";
   const [w, l] = winner === "defendant" ? [d, p] : [p, d];
+  const [kw, kl] = winner === "defendant" ? [kd, kp] : [kp, kd];
   const flavor = FLAVOR[input.judge];
   const pad = (s: string, n: number) => (long ? (s + " " + "Furthermore, the record is unambiguous on this point. ".repeat(8)).slice(0, n) : s);
+  const q = (s: string, n: number) => `"${gist(s, n)}"`;
 
   const headline = clampText(
     winner === "both_guilty" ? "Both Parties Found Guilty as Charged" : `Court Sides With ${w}; ${l} Ordered to Reflect`,
@@ -134,86 +143,143 @@ export function mockModelVerdict(input: CaseInput): ModelVerdict {
   const topic = input.dispute.toLowerCase().replace(/[.?!]+$/, "");
   const favorW = winner === "defendant" ? "defendant" : "plaintiff";
   const favorL = favorW === "plaintiff" ? "defendant" : "plaintiff";
-  const considerations: ModelVerdict["considerations"] = [
-    {
-      point: "What the dispute is really about",
-      analysis: pad(`At bottom, this is a question of ${topic}, and nothing grander, however grandly it was argued.`, 280),
-      favors: "neither",
-      weight: "minor",
-    },
-    winner === "both_guilty"
-      ? {
+  const shared = winner === "both_guilty";
+
+  const keyFacts: ModelVerdict["keyFacts"] = shared
+    ? [
+        { fact: `${p}: ${q(kp.line, 140)}`, favors: "plaintiff", why: `A real grievance, stated plainly. But ${p}'s own account shows a part in how this started.` },
+        { fact: `${d}: ${q(kd.line, 140)}`, favors: "defendant", why: `Just as real, and just as concrete. Neither account outweighs the other, so neither party can claim clean hands.` },
+      ]
+    : [
+        {
+          fact: `${w}: ${q(kw.line, 140)}`,
+          favors: favorW,
+          why: kw.promise
+            ? `This points to an expectation that existed before the fight. ${l} never says it was not so.`
+            : `Concrete and checkable. It tells the Court what actually happened, not just how ${w} feels about it.`,
+        },
+        {
+          fact: `${l}: ${q(kl.line, 140)}`,
+          favors: favorL,
+          why: `${l}'s strongest detail. It explains ${l}'s view, but it does not answer the fact ${w} put forward.`,
+        },
+      ];
+
+  const considerations: ModelVerdict["considerations"] = shared
+    ? [
+        {
+          point: "What the dispute is really about",
+          analysis: pad(`At bottom, this is a question of ${topic}. ${p} says ${q(kp.line, 90)}; ${d} says ${q(kd.line, 90)}. Both describe the same moment from opposite ends.`, 480),
+          favors: "neither",
+          weight: "minor",
+        },
+        {
           point: "Shared fault",
-          analysis: pad(`Each side broke the same basic expectation of fair dealing. Neither account is cleaner than the other, so neither can claim the high ground.`, 280),
+          analysis: pad(`Each side gave the Court a concrete grievance and each side's story contains its own part in the problem. The accounts are equally specific, so neither carries more weight, and the ordinary norm of fair dealing was broken in both directions.`, 480),
           favors: "neither",
           weight: "decisive",
-        }
-      : {
-          point: `The strength of ${w}'s account`,
-          analysis: pad(`${w} offered specifics where ${l} offered confidence. Under the ordinary norm that the more concrete account wins, specifics weigh more.`, 280),
+        },
+        {
+          point: flavor.lens,
+          analysis: pad(`Measured by this Court's own standard, neither party covered themselves in glory, and the Court will not pretend otherwise to spare anyone's feelings.`, 480),
+          favors: "neither",
+          weight: "minor",
+        },
+      ]
+    : [
+        {
+          point: "What the dispute is really about",
+          analysis: pad(`At bottom, this is a question of ${topic}. The Court looked past the volume to the facts each side actually offered.`, 480),
+          favors: "neither",
+          weight: "minor",
+        },
+        {
+          point: kw.promise ? "An expectation set before the fight" : `The specifics in ${w}'s account`,
+          analysis: pad(
+            kw.promise
+              ? `${w} points to an understanding that existed before this dispute: ${q(kw.line, 120)}. Prior agreements are the best evidence this Court has, and nothing ${l} wrote denies it was made.`
+              : `${w} gave the Court something to hold: ${q(kw.line, 120)}. Under the ordinary norm that the more concrete account wins, that detail outweighs a general complaint, and ${l} does not dispute it.`,
+            480,
+          ),
           favors: favorW,
           weight: "decisive",
         },
-    {
-      point: flavor.lens,
-      analysis: pad(
-        winner === "both_guilty"
-          ? `Measured by this Court's own standard, neither party covered themselves in glory.`
-          : `Measured by this Court's own standard, ${l} fell short, and the Court noticed.`,
-        280,
-      ),
-      favors: winner === "both_guilty" ? "neither" : favorW,
-      weight: "significant",
-    },
-  ];
-  if (winner !== "both_guilty") {
-    considerations.splice(2, 0, {
-      point: `${l}'s best argument`,
-      analysis: pad(`In fairness, ${l} raised a point the Court took seriously, but it rests on an expectation ${w} never agreed to.`, 280),
-      favors: favorL,
-      weight: "significant",
-    });
-  }
+        {
+          point: `${l}'s best argument`,
+          analysis: pad(`In fairness, ${l}'s strongest point is ${q(kl.line, 110)}. The Court takes it seriously, but it explains ${l}'s feelings rather than answering the fact that decides this case.`, 480),
+          favors: favorL,
+          weight: "significant",
+        },
+        {
+          point: flavor.lens,
+          analysis: pad(`Measured by this Court's own standard, ${l} fell short, and the Court noticed. This confirms the result; it did not decide it.`, 480),
+          favors: favorW,
+          weight: "minor",
+        },
+      ];
+
+  const monologue = shared
+    ? [
+        `${p} tells me ${q(kp.line, 70)}. ${d} tells me ${q(kd.line, 70)}.`,
+        `Both of those are concrete. Both are believable. And each of you leaves out your own part.`,
+        `${p} has a point. So does ${d}. That is exactly the problem.`,
+        `Each of you did the very thing you accuse the other of. Neither of you comes to this Court with clean paws.`,
+        flavor.closer,
+      ]
+    : [
+        `${p} tells me ${q(kp.line, 70)}. ${d} tells me ${q(kd.line, 70)}.`,
+        `What decided it was this, from ${w}: ${q(kw.line, 110)}. ${kw.promise ? "That is an expectation set before the fight." : "That is a fact, not a feeling."}`,
+        `${l}, your best point is ${q(kl.line, 80)}. Fair. But it does not answer what ${w} told me.`,
+        flavor.why(w, l),
+        flavor.closer,
+      ];
 
   return {
     outOfJurisdiction: false,
     jurisdictionNote: "",
     question: clampText(`Whether, in the matter of ${topic}, either party broke a fair expectation of the other.`, 160),
     steelman: {
-      plaintiff: pad(clampText(`${p} argues, fairly, that "${input.plaintiff.argument}"`, 200), 260),
-      defendant: pad(clampText(`${d} answers, fairly, that "${input.defendant.argument}"`, 200), 260),
+      plaintiff: pad(
+        clampText(`${p}'s best case: ${q(input.plaintiff.argument, 170)}. ${winner === "plaintiff" ? "It carries, because it rests on specifics the defendant never disputes." : shared ? "Real, but it leaves out " + p + "'s own part." : "It is sincere, but it does not answer the fact that decided this case."}`, 400),
+        400,
+      ),
+      defendant: pad(
+        clampText(`${d}'s best case: ${q(input.defendant.argument, 170)}. ${winner === "defendant" ? "It carries, because it rests on specifics the plaintiff never disputes." : shared ? "Real, but it leaves out " + d + "'s own part." : "It is sincere, but it does not answer the fact that decided this case."}`, 400),
+        400,
+      ),
     },
+    keyFacts,
     considerations,
     decidingFactor: pad(
-      winner === "both_guilty"
-        ? "Each party broke the same basic expectation of the other, so fault is shared evenly."
-        : `${w}'s account is the more specific one, and nothing in ${l}'s story shows an agreement to the contrary.`,
-      260,
+      shared
+        ? "The two accounts are equally concrete and each shows its own author's part in the problem, so fault is shared evenly."
+        : `${w}'s point that ${q(kw.line, 120)} stands unanswered. ${l}'s best argument explains how ${l} felt, but it does not dispute that fact, and the burden of an unanswered fact falls on the one who leaves it unanswered.`,
+      400,
     ),
     holding: pad(
-      winner === "both_guilty"
+      shared
         ? "Both parties lose: each acted unfairly, and neither may claim the high ground."
-        : `${w} wins: the more specific, better-supported account carries the day.`,
-      220,
+        : `${w} wins: ${w}'s specific account of what happened stands unanswered.`,
+      260,
     ),
-    biasDisclosure: pad(flavor.bias, 260),
+    biasDisclosure: pad(flavor.bias + " It did not decide this case; the facts did.", 260),
     winner,
-    monologue: buildMonologue(input, winner, flavor).map((line) => clampText(line, 150)),
+    monologue: monologue.map((line) => clampText(line, 180)),
     headline: long ? clampText(`${w} Prevails in a Matter of Grave and Lasting Importance Forever`, 60) : headline,
     findingsOfFact: [
-      pad(`The plaintiff, ${p}, testified that "${input.plaintiff.argument.slice(0, 60)}…", which the Court finds credible in tone if not in arithmetic.`, 240),
-      pad(`The defendant, ${d}, countered that "${input.defendant.argument.slice(0, 60)}…", a position advanced with more confidence than evidence.`, 240),
-      pad(`Neither party disputes that the matter of ${input.dispute.toLowerCase()} has caused a disturbance of the domestic peace.`, 240),
+      pad(`The plaintiff, ${p}, testified that ${q(kp.line, 120)}.`, 240),
+      pad(`The defendant, ${d}, testified that ${q(kd.line, 120)}.`, 240),
+      pad(`Neither party disputes that the matter of ${topic} has caused a disturbance of the domestic peace.`, 240),
     ],
     conclusion: pad(
-      winner === "both_guilty"
+      shared
         ? `The Court finds that both parties have conducted themselves in a manner unbecoming of a shared household. ${flavor.tone(p, d)}`
         : flavor.tone(w, l),
       600,
     ),
     citedPrecedent: pad(flavor.precedent, 220),
     order: pad(
-      winner === "both_guilty"
+      shared
         ? `both parties shall apologize to one another simultaneously, with eye contact, for no fewer than five seconds`
         : `${l} shall acknowledge, aloud and without sarcasm, that ${w} was right`,
       400,

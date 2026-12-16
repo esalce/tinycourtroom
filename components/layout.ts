@@ -69,7 +69,7 @@ export const LAYOUTS: Record<Orientation, SceneLayout> = {
     defendantStand: { x: 232, y: 134, w: 60, h: 42 },
     bubbleP: { x: 4, y: 4, w: 128, h: 54 },
     bubbleD: { x: 188, y: 4, w: 128, h: 54 },
-    bubbleJ: { x: 40, y: 2, w: 240, h: 30 },
+    bubbleJ: { x: 16, y: 2, w: 288, h: 30 },
     dialog: { x: 92, y: 4, w: 136, h: 172 },
     errorDialog: { x: 52, y: 92, w: 216, h: 84 },
     banner: { x: 30, y: 54, w: 260, h: 36 },

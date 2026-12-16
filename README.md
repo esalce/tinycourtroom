@@ -60,7 +60,7 @@ lib/judgeAgents/              one file per judge agent + the shared charter
 - **Themes:** `lib/themes.ts` defines winter, spring, summer, autumn and disco. The default follows the season of the visitor's date; the choice is kept in localStorage. Themes recolor the room, add decorations and accessories (`components/ThemeDecor.tsx`, `sprites/seasonal.ts`), weather, confetti colors and jingle instrumentation.
 - **Stage:** a 320x180 logical scene (180x320 on portrait screens), scaled to fill the window (whole numbers when that costs almost nothing). Sprites are SVG with `crispEdges`. Characters are drawn at 2 logical pixels per sprite pixel.
 - **Animation:** every phase runs inside `useGSAP` plus `gsap.matchMedia()`. A phase change reverts the context, which resets sprites and removes particles. Reduced motion swaps the cutscene for fades with no shake, flash or confetti. Particles are capped at 80.
-- **Verdict:** `client.messages.parse()` with `zodOutputFormat()` in `output_config.format`, a 25-second timeout per attempt and one SDK retry. Lengths and counts are stated in the prompt and enforced in `finalizeVerdict`. Refusals, truncation and unparseable output all lead to `ERROR`.
+- **Verdict:** `client.messages.parse()` with `zodOutputFormat()` in `output_config.format`, one 50-second attempt (the full opinion takes time to write; set `ANTHROPIC_EFFORT=low` for faster rulings). Lengths and counts are stated in the prompt and enforced in `finalizeVerdict`. Refusals, truncation and unparseable output all lead to `ERROR`.
 - **PNG:** rendered from an off-screen static copy at 1080x1350 after `document.fonts.ready`. Text shrinks to fit when needed.
 
 ## Deploy (Vercel)

@@ -32,6 +32,10 @@ const verdict: Verdict = {
   jurisdictionNote: "",
   question: "Whether Sam could eat the last dumpling Eddie paid for.",
   steelman: { plaintiff: "Eddie paid for it.", defendant: "It sat unclaimed for forty minutes." },
+  keyFacts: [
+    { fact: 'Sam: "It sat unclaimed for forty minutes in a shared fridge."', favors: "defendant", why: "Forty minutes in a shared fridge is a long time to leave food unmarked." },
+    { fact: 'Eddie: "I paid for the dumplings."', favors: "plaintiff", why: "Paying for it gives Eddie a real claim, but not a label." },
+  ],
   considerations: [
     { point: "Who paid for the dumplings", analysis: "Eddie paid. That is not nothing.", favors: "plaintiff", weight: "decisive" },
     { point: "The shared fridge", analysis: "A shared fridge is not a buffet.", favors: "neither", weight: "minor" },

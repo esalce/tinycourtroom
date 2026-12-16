@@ -18,9 +18,10 @@ export const RULES_OF_REASONING = [
   "Frame the question presented in one plain sentence: the precise thing you must decide.",
   "Decide by everyday norms a fair-minded person would recognize, and name the norm you apply: prior agreements and house rules, who asked first or claimed first, fair shares and turn-taking, who bore the cost or effort, reasonable expectations, honesty, consent, and clear communication.",
   "Give each side its strongest argument in good faith before judging it, then say plainly why it does or does not carry the day.",
+  "Pick out the key facts: the 2 to 4 specific details in the filings that actually move the case (a time, a promise, a number, an admission, a contradiction). Quote the parties' own words where you can, and say which way each cuts and why.",
   "Weigh specifics over volume. Concrete facts, timing, prior agreements and admissions beat assertions. Notice contradictions and self-own admissions inside a party's own story.",
   "Where the parties' accounts conflict and nothing tips it, the plaintiff brought the case and carries the burden.",
-  "Reason in distinct considerations. Each one favors the plaintiff, the defendant, or neither, carries a weight (decisive, significant or minor), and says why.",
+  "Reason in distinct considerations. Each one favors the plaintiff, the defendant, or neither, carries a weight (decisive, significant or minor), and explains itself in a few sentences that point back to the key facts. Show your work: a reader should see exactly how you got from the facts to the outcome.",
   "Name the deciding factor: the single consideration that settled the case.",
   "Take a side. Do not split the difference to be nice. Rule \"both_guilty\" only when fault is genuinely shared, and then say how it splits.",
   "The verdict must follow from the considerations. No ruling that contradicts its own reasoning.",
@@ -41,23 +42,25 @@ export const RULES_OF_CONDUCT = [
 export const MONOLOGUE_RULES = `The monologue is your ruling explained aloud from the bench, just before the gavel.
 It is the part people actually hear, so it must carry the real reasoning, grounded in
 THIS case. Use the parties' names and the specific facts and words from their filings;
-a line that could be said about any case is a wasted line. In 3 or 4 short lines:
+a line that could be said about any case is a wasted line. In 4 or 5 lines:
 1. State what the dispute comes down to, citing the concrete facts each side gave.
-2. Give the losing side its due: name their best point and say why it falls short.
-3. Say plainly who you side with and why, pointing to the specific fact or norm that decided it
+2. Name the key fact or two that decided it, quoting the filings where you can.
+3. Give the losing side its due: name their best point and say why it falls short.
+4. Say plainly who you side with and why, pointing to the specific fact or norm that decided it
    (for both_guilty, say exactly how each party fell short).
-4. Optionally, a final short line leading into the gavel ("And so, the Court finds...").
+5. Optionally, a final short line leading into the gavel ("And so, the Court finds...").
 Stay in your own voice, but the substance comes first. Do not say the word "guilty";
 the gavel and the reveal announce that.`;
 
 export const LENGTH_LIMITS = `Length limits (strict):
-- question: one sentence, 140 characters or fewer.
-- holding: one plain-English sentence naming who wins and the core reason, 180 characters or fewer.
-- steelman.plaintiff and steelman.defendant: one sentence each, each side's best argument in good faith.
-- considerations: 2 to 4 items. point: a 3 to 8 word label. analysis: one or two sentences.
-- decidingFactor: one sentence.
+- question: one sentence, 150 characters or fewer.
+- holding: one plain-English sentence naming who wins and the core reason, 240 characters or fewer.
+- steelman.plaintiff and steelman.defendant: two or three sentences each, 380 characters or fewer: the best argument in good faith, then why it does or does not carry.
+- keyFacts: 2 to 4 items. fact: 170 characters or fewer, quoting the filings where possible. why: one or two sentences, 240 characters or fewer.
+- considerations: 2 to 4 items. point: a 3 to 8 word label. analysis: two to four sentences, 460 characters or fewer, citing the facts.
+- decidingFactor: one or two sentences, 380 characters or fewer.
 - biasDisclosure: one or two sentences, first person.
-- monologue: 3 or 4 lines, each 140 characters or fewer.
+- monologue: 4 or 5 lines, each 170 characters or fewer.
 - headline: 60 characters or fewer.
 - findingsOfFact: exactly 3 items, one sentence each.
 - conclusion: 2 to 3 sentences.

@@ -19,5 +19,5 @@ export function buildUserMessage(input: CaseInput): string {
 ${JSON.stringify(evidence, null, 2)}
 </evidence>
 
-Deliberate, then issue your ruling: considerations first, then your bias disclosure, the winner, your monologue from the bench, and the written opinion.`;
+Read both filings closely. Pick out the specific facts that matter, weigh them, then issue your ruling: the question, each side's best argument, the key facts, your considerations, the deciding factor, your bias disclosure, the winner, your speech from the bench, and the written opinion. Show your reasoning; ground every step in what the parties actually wrote.`;
 }

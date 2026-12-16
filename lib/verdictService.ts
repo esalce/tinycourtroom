@@ -13,7 +13,7 @@ import {
 import { mockModelVerdict } from "./mockVerdict";
 
 export const DEFAULT_MODEL = "claude-sonnet-5-5";
-export const REQUEST_TIMEOUT_MS = 25_000;
+export const REQUEST_TIMEOUT_MS = 50_000;
 
 export class VerdictError extends Error {
   constructor(
@@ -37,8 +37,9 @@ export function getClient(): Anthropic {
   if (!process.env.ANTHROPIC_API_KEY) {
     throw new VerdictError("misconfigured", "The court has no clerk on duty (API key missing).", 500);
   }
-  // One retry, 25 second timeout per attempt (two attempts stay under the 55 s client limit). The SDK retries timeouts, 429s and 5xx.
-  cachedClient ??= new Anthropic({ timeout: REQUEST_TIMEOUT_MS, maxRetries: 1 });
+  // One 50 second attempt: a full written opinion takes time to write, and a
+  // retry would not fit inside the 55 s client limit. The player can file again.
+  cachedClient ??= new Anthropic({ timeout: REQUEST_TIMEOUT_MS, maxRetries: 0 });
   return cachedClient;
 }
 
